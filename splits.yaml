@@ -5,7 +5,7 @@
 #   value: output bitcoin value (optional, defaults to minimal-non dust value for `address`)
 #   runes: output rune value map (values respect rune divisibility)
 outputs:
-- address: bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297
+- address: gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda
   value: 10 sat
   runes:
     UNCOMMON•GOODS: 1234

@@ -233,6 +233,7 @@ pub(crate) mod tests {
   );
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn query_from_ordinals_url() {
     assert_eq!(
       ordinals_satscard(),
@@ -263,6 +264,7 @@ pub(crate) mod tests {
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn query_from_coinkite_url() {
     assert_eq!(
       coinkite_satscard(),

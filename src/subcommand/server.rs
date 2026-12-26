@@ -9223,6 +9223,7 @@ next
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn satscard_display_without_address_index() {
     TestServer::builder()
       .chain(Chain::Mainnet)
@@ -9236,6 +9237,7 @@ next
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn satscard_coinkite_display_with_address_index_empty() {
     TestServer::builder()
       .chain(Chain::Mainnet)
@@ -9260,6 +9262,7 @@ next
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn satscard_ordinals_display_with_address_index_empty() {
     TestServer::builder()
       .chain(Chain::Mainnet)

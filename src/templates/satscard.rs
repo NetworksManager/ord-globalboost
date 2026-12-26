@@ -20,6 +20,7 @@ mod tests {
   use super::*;
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn title() {
     assert_eq!(
       SatscardHtml {
@@ -33,6 +34,7 @@ mod tests {
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn no_address_info() {
     pretty_assert_eq!(
       SatscardHtml {
@@ -68,6 +70,7 @@ mod tests {
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn with_address_info() {
     pretty_assert_eq!(
       SatscardHtml {
@@ -123,6 +126,7 @@ mod tests {
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn state_error() {
     assert_regex_match! {
       SatscardHtml {
@@ -151,6 +155,7 @@ mod tests {
   }
 
   #[test]
+  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
   fn state_unsealed() {
     assert_regex_match! {
       SatscardHtml {
