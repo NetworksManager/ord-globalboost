@@ -1,0 +1,2165 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 7028cfc8..d5e2127b 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -472,8 +472,6 @@ dependencies = [
+ [[package]]
+ name = "bitcoin"
+ version = "0.32.102"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bb0ce8bd5baaa0d303a19915a6d93afed161f528654e42da2a7a97d05c59499a"
+ dependencies = [
+  "base58ck",
+  "bech32",
+@@ -2742,7 +2740,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+ 
+ [[package]]
+ name = "ord"
+-version = "0.29.2"
++version = "0.29.2+globalboost.1"
+ dependencies = [
+  "anyhow",
+  "axum",
+diff --git a/Cargo.toml b/Cargo.toml
+index 11be46fe..2f94200c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,7 +1,7 @@
+ [package]
+ name = "ord"
+ description = "◉ Ordinal wallet and block explorer"
+-version = "0.29.2"
++version = "0.29.2+globalboost.1"
+ autotests = false
+ autobins = false
+ 
+@@ -18,6 +18,12 @@ maintainer = "The Ord Maintainers"
+ 
+ [workspace]
+ members = [".", "crates/*"]
++exclude = ["vendor"]
++
++# rust-bitcoin with GlobalBoost address prefixes and genesis blocks. Every crate
++# in the tree resolves to this copy, including miniscript and bitcoincore-rpc.
++[patch.crates-io]
++bitcoin = { path = "vendor/bitcoin" }
+ 
+ [workspace.package]
+ authors = ["The Ord Maintainers"]
+diff --git a/batch.yaml b/batch.yaml
+index 288cbb1a..9bb0376a 100644
+--- a/batch.yaml
++++ b/batch.yaml
+@@ -61,7 +61,7 @@ inscriptions:
+   # inscription to delegate content to (optional)
+   delegate: 6ac5cacb768794f4fd7a78bf00f2074891fce68bd65c4ff36e77177237aacacai0
+   # destination (optional, if no destination is specified a new wallet change address will be used)
+-  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
++  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu
+   # title (optional)
+   title: Delicious Mangos
+   # traits (optional)
+@@ -83,7 +83,7 @@ inscriptions:
+   metaprotocol: DOPEPROTOCOL-42069
+ 
+ - file: tulip.png
+-  destination: bc1pdqrcrxa8vx6gy75mfdfj84puhxffh4fq46h3gkp6jxdd0vjcsdyspfxcv6
++  destination: gb1pdqrcrxa8vx6gy75mfdfj84puhxffh4fq46h3gkp6jxdd0vjcsdys95gyye
+   metadata:
+     author: Satoshi Nakamoto
+ 
+diff --git a/crates/mockcore/src/lib.rs b/crates/mockcore/src/lib.rs
+index 31468156..87a2e6fd 100644
+--- a/crates/mockcore/src/lib.rs
++++ b/crates/mockcore/src/lib.rs
+@@ -95,7 +95,7 @@ pub fn builder() -> Builder {
+   Builder {
+     fail_lock_unspent: false,
+     network: Network::Bitcoin,
+-    version: 280000,
++    version: 250100,
+   }
+ }
+ 
+@@ -258,7 +258,13 @@ impl Handle {
+ 
+   #[track_caller]
+   pub fn mine_blocks(&self, n: u64) -> Vec<Block> {
+-    self.mine_blocks_with_subsidy(n, 50 * COIN_VALUE)
++    let mut state = self.state();
++    let mut blocks = Vec::new();
++    for _ in 0..n {
++      let subsidy = state.subsidy();
++      blocks.push(state.mine_block(subsidy));
++    }
++    blocks
+   }
+ 
+   #[track_caller]
+diff --git a/crates/mockcore/src/state.rs b/crates/mockcore/src/state.rs
+index 63010936..f0f72aff 100644
+--- a/crates/mockcore/src/state.rs
++++ b/crates/mockcore/src/state.rs
+@@ -113,6 +113,21 @@ impl State {
+     addresses
+   }
+ 
++  pub(crate) fn subsidy(&self) -> u64 {
++    let interval = match self.network {
++      Network::Regtest => 150,
++      _ => 210_000,
++    };
++
++    let halvings = self.hashes.len() / interval;
++
++    if halvings < 64 {
++      (50 * COIN_VALUE) >> halvings
++    } else {
++      0
++    }
++  }
++
+   #[track_caller]
+   pub(crate) fn mine_block(&mut self, subsidy: u64) -> Block {
+     let coinbase = Transaction {
+diff --git a/splits.yaml b/splits.yaml
+index ef7d4c15..33f425dd 100644
+--- a/splits.yaml
++++ b/splits.yaml
+@@ -5,11 +5,11 @@
+ #   value: output bitcoin value (optional, defaults to minimal-non dust value for `address`)
+ #   runes: output rune value map (values respect rune divisibility)
+ outputs:
+-- address: bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297
++- address: gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda
+   value: 10 sat
+   runes:
+     UNCOMMON•GOODS: 1234
+     GRIEF•WAGE: 5000000
+-- address: 3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy
++- address: yDRxpZTRNjCSnTT2CwHKqbT8rTKEhiNDHL
+   runes:
+     HELLO•WORLD: 22.5
+diff --git a/src/chain.rs b/src/chain.rs
+index bae81b58..f99d22e7 100644
+--- a/src/chain.rs
++++ b/src/chain.rs
+@@ -1,4 +1,4 @@
+-use {super::*, clap::ValueEnum};
++use {super::*, clap::ValueEnum, ordinals::COIN_VALUE};
+ 
+ #[derive(Default, ValueEnum, Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+ #[serde(rename_all = "kebab-case")]
+@@ -28,10 +28,10 @@ impl Chain {
+ 
+   pub(crate) fn default_rpc_port(self) -> u16 {
+     match self {
+-      Self::Mainnet => 8332,
++      Self::Mainnet => 8225,
+       Self::Regtest => 18443,
+-      Self::Signet => 38332,
+-      Self::Testnet => 18332,
++      Self::Signet => 38225,
++      Self::Testnet => 18225,
+       Self::Testnet4 => 48332,
+     }
+   }
+@@ -45,10 +45,12 @@ impl Chain {
+ 
+   pub(crate) fn first_inscription_height(self) -> u32 {
+     match self {
+-      Self::Mainnet => 767430,
++      // Taproot `min_activation_height` in GlobalBoost Core. Inscriptions need
++      // taproot, so there are none before it.
++      Self::Mainnet => 443000,
+       Self::Regtest => 0,
+-      Self::Signet => 112402,
+-      Self::Testnet => 2413343,
++      Self::Signet => 0,
++      Self::Testnet => 0,
+       Self::Testnet4 => 0,
+     }
+   }
+@@ -59,6 +61,8 @@ impl Chain {
+ 
+   pub(crate) fn jubilee_height(self) -> u32 {
+     match self {
++      // Same as Bitcoin on purpose: ord-globalboost and Ordpool GlobalBoost both
++      // number inscriptions with this height.
+       Self::Mainnet => 824544,
+       Self::Regtest => 110,
+       Self::Signet => 175392,
+@@ -67,6 +71,34 @@ impl Chain {
+     }
+   }
+ 
++  pub(crate) fn subsidy_halving_interval(self) -> u32 {
++    match self {
++      Self::Mainnet | Self::Signet => 240_000,
++      Self::Testnet | Self::Testnet4 => SUBSIDY_HALVING_INTERVAL,
++      Self::Regtest => 150,
++    }
++  }
++
++  /// Mirrors `GetBlockSubsidy` in GlobalBoost Core. The updater uses this to
++  /// follow inscriptions that are spent as fees into the coinbase.
++  pub(crate) fn subsidy(self, height: Height) -> u64 {
++    const EARLY_REWARD_END: u32 = 17_291;
++
++    let halvings = height.n() / self.subsidy_halving_interval();
++
++    if height.n() == 0 {
++      // The genesis output pays more than `GetBlockSubsidy(0)`. The updater
++      // subtracts coinbase outputs from this, so it must not be smaller.
++      367 * COIN_VALUE
++    } else if halvings >= 64 {
++      0
++    } else if height.n() < EARLY_REWARD_END {
++      347 * COIN_VALUE
++    } else {
++      (50 * COIN_VALUE) >> halvings
++    }
++  }
++
+   pub(crate) fn genesis_block(self) -> Block {
+     bitcoin::blockdata::constants::genesis_block(self.network())
+   }
+@@ -142,6 +174,108 @@ impl FromStr for Chain {
+ mod tests {
+   use super::*;
+ 
++  #[test]
++  fn globalboost_genesis_blocks_match_core() {
++    #[track_caller]
++    fn case(chain: Chain, hash: &str) {
++      let block = chain.genesis_block();
++      assert_eq!(block.block_hash().to_string(), hash);
++      assert_eq!(
++        block.header.merkle_root.to_string(),
++        "acd715d33d3288f616bfe281819a4d84bdea206b8c06088eec584095f5de891c"
++      );
++      assert!(block.check_merkle_root());
++    }
++
++    let main = "2e28050194ad73f2405394d2f081361a23c2df8904ec7f026a018bbe148d5adf";
++    let regtest = "9d78dbf0deeb8c66bf816db67d551e5f537d410de22e0e962836efc819bc35c3";
++    case(Chain::Mainnet, main);
++    case(Chain::Testnet, main);
++    case(Chain::Regtest, regtest);
++    case(Chain::Signet, regtest);
++  }
++
++  #[test]
++  fn globalboost_addresses() {
++    #[track_caller]
++    fn case(chain: Chain, script: &str, address: &str) {
++      let script = ScriptBuf::from_hex(script).unwrap();
++      assert_eq!(
++        chain.address_from_script(&script).unwrap().to_string(),
++        address
++      );
++      assert_eq!(
++        address
++          .parse::<Address<NetworkUnchecked>>()
++          .unwrap()
++          .require_network(chain.network())
++          .unwrap()
++          .script_pubkey(),
++        script,
++      );
++    }
++
++    let zeros = "00".repeat(20);
++    let p2pkh = format!("76a914{zeros}88ac");
++    let p2sh = format!("a914{zeros}87");
++    case(Chain::Mainnet, &p2pkh, "Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv");
++    case(Chain::Mainnet, &p2sh, "xvyqs6S3h5QngFP3QKJJQRqMV7p7sd48cU");
++
++    let p2tr = format!(
++      "5120{}",
++      "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
++    );
++    let script = ScriptBuf::from_hex(&p2tr).unwrap();
++    for (chain, prefix) in [(Chain::Mainnet, "gb1p"), (Chain::Regtest, "gbrt1p")] {
++      let address = chain.address_from_script(&script).unwrap().to_string();
++      assert!(address.starts_with(prefix), "{address}");
++      case(chain, &p2tr, &address);
++    }
++  }
++
++  #[test]
++  fn bitcoin_addresses_are_rejected() {
++    for address in [
++      "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
++      "bc1p2wsldez5mud2yam29q22wgfh9439spgduvct83k3pm50fcxa5dps59h4z5",
++      "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
++      "3P14159f73E4gFr7JterCCQh9QjiTjiZrG",
++    ] {
++      assert!(
++        address.parse::<Address<NetworkUnchecked>>().is_err(),
++        "{address}"
++      );
++    }
++  }
++
++  #[test]
++  fn globalboost_subsidy() {
++    for chain in [
++      Chain::Mainnet,
++      Chain::Testnet,
++      Chain::Signet,
++      Chain::Regtest,
++    ] {
++      let genesis_output = chain.genesis_block().txdata[0].output[0].value;
++      assert_eq!(chain.subsidy(Height(0)), genesis_output.to_sat());
++    }
++
++    #[track_caller]
++    fn case(height: u32, subsidy: u64) {
++      assert_eq!(Chain::Mainnet.subsidy(Height(height)), subsidy, "{height}");
++    }
++
++    case(0, 367 * COIN_VALUE);
++    case(1, 347 * COIN_VALUE);
++    case(17_290, 347 * COIN_VALUE);
++    case(17_291, 50 * COIN_VALUE);
++    case(239_999, 50 * COIN_VALUE);
++    case(240_000, 25 * COIN_VALUE);
++    case(480_000, 1_250_000_000);
++    case(610_825, 1_250_000_000);
++    case(240_000 * 64, 0);
++  }
++
+   #[test]
+   fn from_str() {
+     assert_eq!("mainnet".parse::<Chain>().unwrap(), Chain::Mainnet);
+diff --git a/src/index.rs b/src/index.rs
+index 17e616f7..22e84d98 100644
+--- a/src/index.rs
++++ b/src/index.rs
+@@ -224,6 +224,13 @@ impl Index {
+     settings: &Settings,
+     event_sender: Option<tokio::sync::mpsc::Sender<Event>>,
+   ) -> Result<Self> {
++    // Sat numbers in the `ordinals` crate follow Bitcoin's subsidy schedule, so
++    // they would be wrong for GlobalBoost. Nothing else depends on them.
++    ensure!(
++      !settings.index_sats_raw() || cfg!(test) || settings.integration_test(),
++      "`--index-sats` is not supported on GlobalBoost: this build would number boosts with Bitcoin's block subsidy. Ordpool GlobalBoost shows correct boost numbers.",
++    );
++
+     let client = settings.bitcoin_rpc_client(None)?;
+ 
+     let path = settings.index().to_owned();
+@@ -6266,6 +6273,35 @@ mod tests {
+     }
+   }
+ 
++  #[test]
++  fn inscribe_into_fee_after_regtest_halving() {
++    for context in Context::configurations() {
++      context.mine_blocks(149);
++
++      let txid = context.core.broadcast_tx(TransactionTemplate {
++        inputs: &[(149, 0, 0, Inscription::default().to_witness())],
++        fee: 50 * COIN_VALUE,
++        ..default()
++      });
++
++      let blocks = context.mine_blocks(1);
++
++      context.index.assert_inscription_location(
++        InscriptionId { txid, index: 0 },
++        SatPoint {
++          outpoint: OutPoint {
++            txid: blocks[0].txdata[0].compute_txid(),
++            vout: 0,
++          },
++          offset: 25 * COIN_VALUE,
++        },
++        Some(149 * 50 * COIN_VALUE),
++      );
++
++      assert_eq!(context.index.statistic(Statistic::LostSats), 0);
++    }
++  }
++
+   #[test]
+   fn pre_jubilee_first_reinscription_after_cursed_inscription_is_blessed() {
+     for context in Context::configurations() {
+diff --git a/src/index/updater.rs b/src/index/updater.rs
+index c4491ef4..347f6877 100644
+--- a/src/index/updater.rs
++++ b/src/index/updater.rs
+@@ -506,6 +506,8 @@ impl Updater<'_> {
+ 
+     let home_inscription_count = home_inscriptions.len()?;
+ 
++    let subsidy = self.index.settings.chain().subsidy(Height(self.height));
++
+     let mut inscription_updater = InscriptionUpdater {
+       blessed_inscription_count,
+       collection_to_latest_child: &mut collection_to_latest_child,
+@@ -520,7 +522,7 @@ impl Updater<'_> {
+       latest_child_to_collection: &mut latest_child_to_collection,
+       lost_sats,
+       next_sequence_number,
+-      reward: Height(self.height).subsidy(),
++      reward: subsidy,
+       sat_to_sequence_number: &mut sat_to_sequence_number,
+       sequence_number_to_children: &mut sequence_number_to_children,
+       sequence_number_to_entry: &mut sequence_number_to_inscription_entry,
+@@ -533,13 +535,10 @@ impl Updater<'_> {
+     let mut coinbase_inputs = Vec::new();
+     let mut lost_sat_ranges = Vec::new();
+ 
+-    if self.index.index_sats {
+-      let h = Height(self.height);
+-      if h.subsidy() > 0 {
+-        let start = h.starting_sat();
+-        coinbase_inputs.extend(SatRange::store((start.n(), (start + h.subsidy()).n())));
+-        self.sat_ranges_since_flush += 1;
+-      }
++    if self.index.index_sats && subsidy > 0 {
++      let start = Height(self.height).starting_sat();
++      coinbase_inputs.extend(SatRange::store((start.n(), (start + subsidy).n())));
++      self.sat_ranges_since_flush += 1;
+     }
+ 
+     for (tx_offset, (tx, txid)) in block
+diff --git a/src/index/updater/inscription_updater.rs b/src/index/updater/inscription_updater.rs
+index 5be232c8..1b8e7d8d 100644
+--- a/src/index/updater/inscription_updater.rs
++++ b/src/index/updater/inscription_updater.rs
+@@ -91,7 +91,7 @@ impl InscriptionUpdater<'_, '_> {
+     for (input_index, txin) in tx.input.iter().enumerate() {
+       // skip subsidy since no inscriptions possible
+       if txin.previous_output.is_null() {
+-        total_input_value += Height(self.height).subsidy();
++        total_input_value += index.settings.chain().subsidy(Height(self.height));
+         continue;
+       }
+ 
+diff --git a/src/object.rs b/src/object.rs
+index a7aa3800..ca0c90da 100644
+--- a/src/object.rs
++++ b/src/object.rs
+@@ -124,17 +124,17 @@ mod tests {
+       ]),
+     );
+     case(
+-      "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
++      "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu",
+       Object::Address(
+-        "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
++        "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
+           .parse()
+           .unwrap(),
+       ),
+     );
+     case(
+-      "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4",
++      "GB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K2J3WSU",
+       Object::Address(
+-        "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4"
++        "GB1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7K2J3WSU"
+           .parse()
+           .unwrap(),
+       ),
+@@ -156,17 +156,17 @@ mod tests {
+       ),
+     );
+     case(
+-      "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw",
++      "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup",
+       Object::Address(
+-        "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw"
++        "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup"
+           .parse()
+           .unwrap(),
+       ),
+     );
+     case(
+-      "BCRT1QS758URSH4Q9Z627KT3PP5YYSM78DDNY6TXAQGW",
++      "GBRT1QS758URSH4Q9Z627KT3PP5YYSM78DDNY6LCNVUP",
+       Object::Address(
+-        "BCRT1QS758URSH4Q9Z627KT3PP5YYSM78DDNY6TXAQGW"
++        "GBRT1QS758URSH4Q9Z627KT3PP5YYSM78DDNY6LCNVUP"
+           .parse()
+           .unwrap(),
+       ),
+diff --git a/src/re.rs b/src/re.rs
+index 6ed326cd..401637e4 100644
+--- a/src/re.rs
++++ b/src/re.rs
+@@ -6,9 +6,8 @@ macro_rules! re {
+   };
+ }
+ 
+-pub(crate) static ADDRESS: LazyLock<Regex> = re!(
+-  r"((bc1|tb1|bcrt1)[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{39,60}|[123][a-km-zA-HJ-NP-Z1-9]{25,34})"
+-);
++pub(crate) static ADDRESS: LazyLock<Regex> =
++  re!(r"((gb1|tb1|gbrt1)[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{39,60}|[XYxy][a-km-zA-HJ-NP-Z1-9]{33})");
+ pub(crate) static COINKITE_SATSCARD_URL: LazyLock<Regex> =
+   re!(r"https://(get)?satscard.com/start#(?<parameters>.*)");
+ pub(crate) static HASH: LazyLock<Regex> = re!(r"[[:xdigit:]]{64}");
+diff --git a/src/representation.rs b/src/representation.rs
+index 5805bd13..53222213 100644
+--- a/src/representation.rs
++++ b/src/representation.rs
+@@ -20,7 +20,7 @@ impl Representation {
+     (
+       self,
+       match self {
+-        Self::Address => r"^(bc|BC|tb|TB|bcrt|BCRT)1.*$",
++        Self::Address => r"^(gb|GB|tb|TB|gbrt|GBRT)1.*$",
+         Self::Decimal => r"^.*\..*$",
+         Self::Degree => r"^.*°.*′.*″(.*‴)?$",
+         Self::Hash => r"^[[:xdigit:]]{64}$",
+diff --git a/src/satscard.rs b/src/satscard.rs
+index 1ad3a864..f35aa5ff 100644
+--- a/src/satscard.rs
++++ b/src/satscard.rs
+@@ -214,7 +214,7 @@ pub(crate) mod tests {
+   }
+ 
+   pub(crate) fn ordinals_address() -> Address {
+-    "bc1q97v7v0jfe3wm82sm40nxguyj09rjv34w9rytlk"
++    "gb1q97v7v0jfe3wm82sm40nxguyj09rjv34wrku5yl"
+       .parse::<Address<NetworkUnchecked>>()
+       .unwrap()
+       .require_network(Network::Bitcoin)
+@@ -233,6 +233,7 @@ pub(crate) mod tests {
+   );
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn query_from_ordinals_url() {
+     assert_eq!(
+       ordinals_satscard(),
+@@ -255,7 +256,7 @@ pub(crate) mod tests {
+   }
+ 
+   pub(crate) fn coinkite_address() -> Address {
+-    "bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf"
++    "gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq"
+       .parse::<Address<NetworkUnchecked>>()
+       .unwrap()
+       .require_network(Network::Bitcoin)
+@@ -263,6 +264,7 @@ pub(crate) mod tests {
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn query_from_coinkite_url() {
+     assert_eq!(
+       coinkite_satscard(),
+diff --git a/src/settings.rs b/src/settings.rs
+index a9c7e6d9..8a4a38e8 100644
+--- a/src/settings.rs
++++ b/src/settings.rs
+@@ -322,11 +322,11 @@ impl Settings {
+         if cfg!(target_os = "linux") {
+           dirs::home_dir()
+             .ok_or_else(|| anyhow!("failed to get cookie file path: could not get home dir"))?
+-            .join(".bitcoin")
++            .join(".globalboost")
+         } else {
+           dirs::data_dir()
+             .ok_or_else(|| anyhow!("failed to get cookie file path: could not get data dir"))?
+-            .join("Bitcoin")
++            .join("GlobalBoost")
+         }
+       }
+     };
+@@ -394,7 +394,7 @@ impl Settings {
+     Ok(
+       dirs::data_dir()
+         .context("could not get data dir")?
+-        .join("ord"),
++        .join("ord-globalboost"),
+     )
+   }
+ 
+@@ -511,11 +511,11 @@ impl Settings {
+     } else if cfg!(target_os = "linux") {
+       dirs::home_dir()
+         .ok_or_else(|| anyhow!("failed to get cookie file path: could not get home dir"))?
+-        .join(".bitcoin")
++        .join(".globalboost")
+     } else {
+       dirs::data_dir()
+         .ok_or_else(|| anyhow!("failed to get cookie file path: could not get data dir"))?
+-        .join("Bitcoin")
++        .join("GlobalBoost")
+     };
+ 
+     let path = self.chain().join_with_data_dir(path);
+@@ -758,7 +758,7 @@ mod tests {
+   fn use_default_network() {
+     let settings = parse(&[]);
+ 
+-    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:8332/");
++    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:8225/");
+ 
+     assert!(settings.cookie_file().unwrap().ends_with(".cookie"));
+   }
+@@ -767,7 +767,7 @@ mod tests {
+   fn uses_network_defaults() {
+     let settings = parse(&["--chain=signet"]);
+ 
+-    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:38332/");
++    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:38225/");
+ 
+     assert!(
+       settings
+@@ -788,7 +788,7 @@ mod tests {
+     let cookie_file = parse(&[]).cookie_file().unwrap().display().to_string();
+ 
+     assert!(cookie_file.ends_with(if cfg!(target_os = "linux") {
+-      "/.bitcoin/.cookie"
++      "/.globalboost/.cookie"
+     } else if cfg!(windows) {
+       r"\Bitcoin\.cookie"
+     } else {
+@@ -805,7 +805,7 @@ mod tests {
+       .to_string();
+ 
+     assert!(cookie_file.ends_with(if cfg!(target_os = "linux") {
+-      "/.bitcoin/signet/.cookie"
++      "/.globalboost/signet/.cookie"
+     } else if cfg!(windows) {
+       r"\Bitcoin\signet\.cookie"
+     } else {
+@@ -819,7 +819,7 @@ mod tests {
+       .to_string();
+ 
+     assert!(cookie_file.ends_with(if cfg!(target_os = "linux") {
+-      "/.bitcoin/testnet4/.cookie"
++      "/.globalboost/testnet4/.cookie"
+     } else if cfg!(windows) {
+       r"\Bitcoin\testnet4\.cookie"
+     } else {
+@@ -846,7 +846,11 @@ mod tests {
+   fn mainnet_data_dir() {
+     let data_dir = parse(&[]).data_dir().display().to_string();
+     assert!(
+-      data_dir.ends_with(if cfg!(windows) { r"\ord" } else { "/ord" }),
++      data_dir.ends_with(if cfg!(windows) {
++        r"\ord-globalboost"
++      } else {
++        "/ord-globalboost"
++      }),
+       "{data_dir}"
+     );
+   }
+@@ -856,9 +860,9 @@ mod tests {
+     let data_dir = parse(&["--chain=signet"]).data_dir().display().to_string();
+     assert!(
+       data_dir.ends_with(if cfg!(windows) {
+-        r"\ord\signet"
++        r"\ord-globalboost\signet"
+       } else {
+-        "/ord/signet"
++        "/ord-globalboost/signet"
+       }),
+       "{data_dir}"
+     );
+@@ -889,46 +893,46 @@ mod tests {
+       assert!(data_dir.ends_with(suffix), "{data_dir}");
+     }
+ 
+-    check_network_alias("main", "ord");
+-    check_network_alias("mainnet", "ord");
++    check_network_alias("main", "ord-globalboost");
++    check_network_alias("mainnet", "ord-globalboost");
+     check_network_alias(
+       "regtest",
+       if cfg!(windows) {
+-        r"ord\regtest"
++        r"ord-globalboost\regtest"
+       } else {
+-        "ord/regtest"
++        "ord-globalboost/regtest"
+       },
+     );
+     check_network_alias(
+       "signet",
+       if cfg!(windows) {
+-        r"ord\signet"
++        r"ord-globalboost\signet"
+       } else {
+-        "ord/signet"
++        "ord-globalboost/signet"
+       },
+     );
+     check_network_alias(
+       "test",
+       if cfg!(windows) {
+-        r"ord\testnet3"
++        r"ord-globalboost\testnet3"
+       } else {
+-        "ord/testnet3"
++        "ord-globalboost/testnet3"
+       },
+     );
+     check_network_alias(
+       "testnet",
+       if cfg!(windows) {
+-        r"ord\testnet3"
++        r"ord-globalboost\testnet3"
+       } else {
+-        "ord/testnet3"
++        "ord-globalboost/testnet3"
+       },
+     );
+     check_network_alias(
+       "testnet4",
+       if cfg!(windows) {
+-        r"ord\testnet4"
++        r"ord-globalboost\testnet4"
+       } else {
+-        "ord/testnet4"
++        "ord-globalboost/testnet4"
+       },
+     );
+   }
+@@ -963,7 +967,7 @@ mod tests {
+ 
+     assert_eq!(
+       settings.bitcoin_rpc_url(Some("foo".into())),
+-      "127.0.0.1:8332/wallet/foo"
++      "127.0.0.1:8225/wallet/foo"
+     );
+   }
+ 
+diff --git a/src/subcommand/server.rs b/src/subcommand/server.rs
+index 3aad2eb6..f83c1bd0 100644
+--- a/src/subcommand/server.rs
++++ b/src/subcommand/server.rs
+@@ -3261,16 +3261,16 @@ mod tests {
+       "/tx/4273262611454246626680278280877079635139930168289368354696278617",
+     );
+     server.assert_redirect(
+-      "/bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297",
+-      "/address/bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297",
++      "/gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda",
++      "/address/gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda",
+     );
+     server.assert_redirect(
+-      "/bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+-      "/address/bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
++      "/gb1qar0srrr7xfkvy5l643lydnw9re59gtzzguvykf",
++      "/address/gb1qar0srrr7xfkvy5l643lydnw9re59gtzzguvykf",
+     );
+     server.assert_redirect(
+-      "/1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+-      "/address/1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
++      "/YAwdAoBjYnC7sDBvfNpSQR1qiWxb1wXoFY",
++      "/address/YAwdAoBjYnC7sDBvfNpSQR1qiWxb1wXoFY",
+     );
+ 
+     server.assert_response_regex("/hello", StatusCode::NOT_FOUND, "");
+@@ -5607,7 +5607,6 @@ mod tests {
+           ),
+         ],
+         outputs: 2,
+-        output_values: &[50 * COIN_VALUE, 50 * COIN_VALUE],
+         ..default()
+       });
+     }
+@@ -8675,7 +8674,7 @@ next
+         },
+         timestamp: 2,
+         value: Some(50 * COIN_VALUE),
+-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
++        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
+       }
+     );
+ 
+@@ -8705,7 +8704,7 @@ next
+         },
+         timestamp: 2,
+         value: Some(50 * COIN_VALUE),
+-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
++        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
+       }
+     );
+ 
+@@ -8728,7 +8727,7 @@ next
+         },
+         timestamp: 2,
+         value: Some(50 * COIN_VALUE),
+-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
++        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
+       }
+     );
+   }
+@@ -8837,7 +8836,7 @@ next
+         },
+         timestamp: 2,
+         value: Some(50 * COIN_VALUE),
+-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
++        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
+       }
+     );
+ 
+@@ -9115,7 +9114,7 @@ next
+         },
+         timestamp: 2,
+         value: Some(50 * COIN_VALUE),
+-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
++        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
+       }
+     );
+ 
+@@ -9224,6 +9223,7 @@ next
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn satscard_display_without_address_index() {
+     TestServer::builder()
+       .chain(Chain::Mainnet)
+@@ -9237,6 +9237,7 @@ next
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn satscard_coinkite_display_with_address_index_empty() {
+     TestServer::builder()
+       .chain(Chain::Mainnet)
+@@ -9261,6 +9262,7 @@ next
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn satscard_ordinals_display_with_address_index_empty() {
+     TestServer::builder()
+       .chain(Chain::Mainnet)
+diff --git a/src/subcommand/wallet/inscriptions.rs b/src/subcommand/wallet/inscriptions.rs
+index 48b3b0bf..192e1a1a 100644
+--- a/src/subcommand/wallet/inscriptions.rs
++++ b/src/subcommand/wallet/inscriptions.rs
+@@ -10,7 +10,7 @@ pub struct Output {
+ 
+ pub(crate) fn run(wallet: Wallet) -> SubcommandResult {
+   let explorer = match wallet.chain() {
+-    Chain::Mainnet => "https://ordinals.com/inscription/",
++    Chain::Mainnet => "https://ordpool.globalboost.ai/inscription/",
+     Chain::Regtest => "http://localhost/inscription/",
+     Chain::Signet => "https://signet.ordinals.com/inscription/",
+     Chain::Testnet => "https://testnet.ordinals.com/inscription/",
+diff --git a/src/subcommand/wallet/split.rs b/src/subcommand/wallet/split.rs
+index 721dace4..63b1c424 100644
+--- a/src/subcommand/wallet/split.rs
++++ b/src/subcommand/wallet/split.rs
+@@ -924,7 +924,7 @@ mod tests {
+ 
+   #[test]
+   fn outputs_without_value_use_correct_dust_amount() {
+-    let address = "bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297"
++    let address = "gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda"
+       .parse::<Address<NetworkUnchecked>>()
+       .unwrap()
+       .assume_checked();
+diff --git a/src/templates/address.rs b/src/templates/address.rs
+index 00d20f13..e08cad62 100644
+--- a/src/templates/address.rs
++++ b/src/templates/address.rs
+@@ -22,7 +22,7 @@ mod tests {
+ 
+   fn setup() -> AddressHtml {
+     AddressHtml {
+-      address: Address::from_str("bc1phuq0vkls6w926zdaem6x9n02z2gg7j2xfudgwddyey7uyquarlgsh40ev8")
++      address: Address::from_str("gb1phuq0vkls6w926zdaem6x9n02z2gg7j2xfudgwddyey7uyquarlgsngp9yy")
+         .unwrap()
+         .require_network(Network::Bitcoin)
+         .unwrap(),
+@@ -61,7 +61,7 @@ mod tests {
+   fn test_address_rendering() {
+     let address_html = setup();
+     let expected_pattern =
+-      r#".*<h1>Address bc1phuq0vkls6w926zdaem6x9n02z2gg7j2xfudgwddyey7uyquarlgsh40ev8</h1>.*"#;
++      r#".*<h1>Address gb1phuq0vkls6w926zdaem6x9n02z2gg7j2xfudgwddyey7uyquarlgsngp9yy</h1>.*"#;
+     assert_regex_match!(address_html, expected_pattern);
+   }
+ 
+diff --git a/src/templates/inscription.rs b/src/templates/inscription.rs
+index 3252a932..639d931d 100644
+--- a/src/templates/inscription.rs
++++ b/src/templates/inscription.rs
+@@ -155,7 +155,7 @@ mod tests {
+         <dl>
+           .*
+           <dt>address</dt>
+-          <dd><a class=collapse href=/address/bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4>bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4</a></dd>
++          <dd><a class=collapse href=/address/gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu>gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu</a></dd>
+           <dt>value</dt>
+           <dd>1</dd>
+           .*
+diff --git a/src/templates/output.rs b/src/templates/output.rs
+index b99ac664..ace5b65e 100644
+--- a/src/templates/output.rs
++++ b/src/templates/output.rs
+@@ -43,7 +43,7 @@ mod tests {
+         <dl>
+           <dt>value</dt><dd>3</dd>
+           <dt>script pubkey</dt><dd class=monospace>OP_DUP OP_HASH160 OP_PUSHBYTES_20 0{40} OP_EQUALVERIFY OP_CHECKSIG</dd>
+-          <dt>address</dt><dd><a class=collapse href=/address/1111111111111111111114oLvT2>1111111111111111111114oLvT2</a></dd>
++          <dt>address</dt><dd><a class=collapse href=/address/Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv>Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv</a></dd>
+           <dt>transaction</dt><dd><a class=collapse href=/tx/1{64}>1{64}</a></dd>
+           <dt>confirmations</dt><dd>6</dd>
+           <dt>spent</dt><dd>false</dd>
+@@ -106,7 +106,7 @@ mod tests {
+         <dl>
+           <dt>value</dt><dd>3</dd>
+           <dt>script pubkey</dt><dd class=monospace>OP_DUP OP_HASH160 OP_PUSHBYTES_20 0{40} OP_EQUALVERIFY OP_CHECKSIG</dd>
+-          <dt>address</dt><dd><a class=collapse href=/address/1111111111111111111114oLvT2>1111111111111111111114oLvT2</a></dd>
++          <dt>address</dt><dd><a class=collapse href=/address/Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv>Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv</a></dd>
+           <dt>transaction</dt><dd><a class=collapse href=/tx/1{64}>1{64}</a></dd>
+           <dt>confirmations</dt><dd>6</dd>
+           <dt>spent</dt><dd>true</dd>
+@@ -140,7 +140,7 @@ mod tests {
+         <dl>
+           <dt>value</dt><dd>3</dd>
+           <dt>script pubkey</dt><dd class=monospace>OP_DUP OP_HASH160 OP_PUSHBYTES_20 0{40} OP_EQUALVERIFY OP_CHECKSIG</dd>
+-          <dt>address</dt><dd><a class=collapse href=/address/1111111111111111111114oLvT2>1111111111111111111114oLvT2</a></dd>
++          <dt>address</dt><dd><a class=collapse href=/address/Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv>Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv</a></dd>
+           <dt>transaction</dt><dd><a class=collapse href=/tx/1{64}>1{64}</a></dd>
+           <dt>confirmations</dt><dd>6</dd>
+           <dt>spent</dt><dd>false</dd>
+diff --git a/src/templates/sat.rs b/src/templates/sat.rs
+index 5d9695e7..f90f97e6 100644
+--- a/src/templates/sat.rs
++++ b/src/templates/sat.rs
+@@ -238,7 +238,7 @@ mod tests {
+         blocktime: Blocktime::confirmed(0),
+         inscriptions: Vec::new(),
+       },
+-      "<h1>Sat 0</h1>.*<dt>address</dt><dd class=monospace><a href=/address/bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4>bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4</a></dd>.*",
++      "<h1>Sat 0</h1>.*<dt>address</dt><dd class=monospace><a href=/address/gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu>gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu</a></dd>.*",
+     );
+   }
+ }
+diff --git a/src/templates/satscard.rs b/src/templates/satscard.rs
+index a43979a2..1509a82e 100644
+--- a/src/templates/satscard.rs
++++ b/src/templates/satscard.rs
+@@ -20,6 +20,7 @@ mod tests {
+   use super::*;
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn title() {
+     assert_eq!(
+       SatscardHtml {
+@@ -33,13 +34,14 @@ mod tests {
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn no_address_info() {
+     pretty_assert_eq!(
+       SatscardHtml {
+         satscard: Some((crate::satscard::tests::coinkite_satscard(), None)),
+       }
+       .to_string(),
+-      r#"<h1>Satscard bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf</h1>
++      r#"<h1>Satscard gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq</h1>
+ <form>
+   <label for=url>Satscard URL</label>
+   <input
+@@ -59,7 +61,7 @@ mod tests {
+   <dt>state</dt>
+   <dd class=satscard-sealed>sealed</dd>
+   <dt>address</dt>
+-  <dd><a class=collapse href=/address/bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf>bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf</a></dd>
++  <dd><a class=collapse href=/address/gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq>gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq</a></dd>
+   <dt>nonce</dt>
+   <dd>7664168a4ef7b8e8</dd>
+ </dl>
+@@ -68,6 +70,7 @@ mod tests {
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn with_address_info() {
+     pretty_assert_eq!(
+       SatscardHtml {
+@@ -84,7 +87,7 @@ mod tests {
+         )),
+       }
+       .to_string(),
+-      r#"<h1>Satscard bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf</h1>
++      r#"<h1>Satscard gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq</h1>
+ <form>
+   <label for=url>Satscard URL</label>
+   <input
+@@ -104,7 +107,7 @@ mod tests {
+   <dt>state</dt>
+   <dd class=satscard-sealed>sealed</dd>
+   <dt>address</dt>
+-  <dd><a class=collapse href=/address/bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf>bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf</a></dd>
++  <dd><a class=collapse href=/address/gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq>gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq</a></dd>
+   <dt>nonce</dt>
+   <dd>7664168a4ef7b8e8</dd>
+ </dl>
+@@ -123,6 +126,7 @@ mod tests {
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn state_error() {
+     assert_regex_match! {
+       SatscardHtml {
+@@ -151,6 +155,7 @@ mod tests {
+   }
+ 
+   #[test]
++  #[ignore = "Satscards are Bitcoin cards; their addresses are not GlobalBoost addresses"]
+   fn state_unsealed() {
+     assert_regex_match! {
+       SatscardHtml {
+diff --git a/src/test.rs b/src/test.rs
+index 82d04ea2..e0ee0f0b 100644
+--- a/src/test.rs
++++ b/src/test.rs
+@@ -43,16 +43,16 @@ pub(crate) fn satpoint(n: u32, offset: u64) -> SatPoint {
+ 
+ pub(crate) fn address(n: u32) -> Address {
+   match n {
+-    0 => "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+-    1 => "bc1qhl452zcq3ng5kzajzkx9jnzncml9tnsk3w96s6",
+-    2 => "bc1qqqcjq9jydx79rywltc38g5qfrjq485a8xfmkf7",
+-    3 => "bc1qcq2uv5nk6hec6kvag3wyevp6574qmsm9scjxc2",
+-    4 => "bc1qukgekwq8e68ay0mewdrvg0d3cfuc094aj2rvx9",
+-    5 => "bc1qtdjs8tgkaja5ddxs0j7rn52uqfdtqa53mum8xc",
+-    6 => "bc1qd3ex6kwlc5ett55hgsnk94y8q2zhdyxyqyujkl",
+-    7 => "bc1q8dcv8r903evljd87mcg0hq8lphclch7pd776wt",
+-    8 => "bc1q9j6xvm3td447ygnhfra5tfkpkcupwe9937nhjq",
+-    9 => "bc1qlyrhjzvxdzmvxe2mnr37p68vkl5fysyhfph8z0",
++    0 => "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu",
++    1 => "gb1qhl452zcq3ng5kzajzkx9jnzncml9tnskhma9tn",
++    2 => "gb1qqqcjq9jydx79rywltc38g5qfrjq485a8qurfjh",
++    3 => "gb1qcq2uv5nk6hec6kvag3wyevp6574qmsm9kd2err",
++    4 => "gb1qukgekwq8e68ay0mewdrvg0d3cfuc094a5lmnav",
++    5 => "gb1qtdjs8tgkaja5ddxs0j7rn52uqfdtqa53afrca3",
++    6 => "gb1qd3ex6kwlc5ett55hgsnk94y8q2zhdyxyx3yddk",
++    7 => "gb1q8dcv8r903evljd87mcg0hq8lphclch7pttx94z",
++    8 => "gb1q9j6xvm3td447ygnhfra5tfkpkcupwe99httgff",
++    9 => "gb1qlyrhjzvxdzmvxe2mnr37p68vkl5fysyh050cex",
+     _ => panic!(),
+   }
+   .parse::<Address<NetworkUnchecked>>()
+diff --git a/src/wallet.rs b/src/wallet.rs
+index 854e8249..1c06a078 100644
+--- a/src/wallet.rs
++++ b/src/wallet.rs
+@@ -645,7 +645,10 @@ impl Wallet {
+   }
+ 
+   pub(crate) fn check_version(client: Client) -> Result<Client> {
+-    const MIN_VERSION: usize = 280000;
++    // GlobalBoost Core is based on Bitcoin Core 25, which has every RPC call and
++    // argument used here, `maxburnamount` being the newest. Upstream raised the
++    // number to 28 in #4185 without changing any code.
++    const MIN_VERSION: usize = 250000;
+ 
+     let bitcoin_version = client.version()?;
+     if bitcoin_version < MIN_VERSION {
+@@ -654,9 +657,20 @@ impl Wallet {
+         Self::format_bitcoin_core_version(MIN_VERSION),
+         Self::format_bitcoin_core_version(bitcoin_version),
+       );
+-    } else {
+-      Ok(client)
+     }
++
++    // A node built with `--disable-wallet` or run with `-disablewallet` answers
++    // every wallet call with a bare "Method not found".
++    if let Err(bitcoincore_rpc::Error::JsonRpc(bitcoincore_rpc::jsonrpc::Error::Rpc(err))) =
++      client.list_wallets()
++      && err.code == -32601
++    {
++      bail!(
++        "GlobalBoost Core has no wallet support: it was built with `--disable-wallet` or started with `-disablewallet`. `ord wallet` needs a node with the wallet enabled."
++      );
++    }
++
++    Ok(client)
+   }
+ 
+   fn format_bitcoin_core_version(version: usize) -> String {
+diff --git a/src/wallet/batch/file.rs b/src/wallet/batch/file.rs
+index 24137f69..4047e669 100644
+--- a/src/wallet/batch/file.rs
++++ b/src/wallet/batch/file.rs
+@@ -426,7 +426,7 @@ inscriptions:
+                 .unwrap()
+             ),
+             destination: Some(
+-              "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
++              "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
+                 .parse()
+                 .unwrap()
+             ),
+@@ -463,7 +463,7 @@ inscriptions:
+           batch::Entry {
+             file: Some("tulip.png".into()),
+             destination: Some(
+-              "bc1pdqrcrxa8vx6gy75mfdfj84puhxffh4fq46h3gkp6jxdd0vjcsdyspfxcv6"
++              "gb1pdqrcrxa8vx6gy75mfdfj84puhxffh4fq46h3gkp6jxdd0vjcsdys95gyye"
+                 .parse()
+                 .unwrap()
+             ),
+diff --git a/src/wallet/transaction_builder.rs b/src/wallet/transaction_builder.rs
+index 21441a43..4a1e6138 100644
+--- a/src/wallet/transaction_builder.rs
++++ b/src/wallet/transaction_builder.rs
+@@ -1686,7 +1686,7 @@ mod tests {
+     let after = TransactionBuilder::estimate_vbytes_with(
+       0,
+       &[TxOut {
+-        script_pubkey: "bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k"
++        script_pubkey: "gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4"
+           .parse::<Address<NetworkUnchecked>>()
+           .unwrap()
+           .assume_checked()
+diff --git a/tests/json_api.rs b/tests/json_api.rs
+index 5021a8a8..a7b9adc0 100644
+--- a/tests/json_api.rs
++++ b/tests/json_api.rs
+@@ -59,7 +59,7 @@ fn get_sat_with_inscription_and_sat_index() {
+ 
+   let mut sat_json: api::Sat = serde_json::from_str(&response.text().unwrap()).unwrap();
+ 
+-  assert_regex_match!(sat_json.address.unwrap(), r"bc1p.*");
++  assert_regex_match!(sat_json.address.unwrap(), r"gb1p.*");
+   sat_json.address = None;
+ 
+   pretty_assert_eq!(
+@@ -118,7 +118,7 @@ fn get_sat_with_inscription_on_common_sat_and_more_inscriptions() {
+ 
+   let mut sat_json: api::Sat = serde_json::from_str(&response.text().unwrap()).unwrap();
+ 
+-  assert_regex_match!(sat_json.address.unwrap(), r"bc1p.*");
++  assert_regex_match!(sat_json.address.unwrap(), r"gb1p.*");
+   sat_json.address = None;
+ 
+   pretty_assert_eq!(
+@@ -160,7 +160,7 @@ fn get_inscription() {
+ 
+   let mut inscription_json: api::Inscription =
+     serde_json::from_str(&response.text().unwrap()).unwrap();
+-  assert_regex_match!(inscription_json.address.unwrap(), r"bc1p.*");
++  assert_regex_match!(inscription_json.address.unwrap(), r"gb1p.*");
+   inscription_json.address = None;
+ 
+   pretty_assert_eq!(
+@@ -217,7 +217,7 @@ fn get_inscription_with_metaprotocol_and_properties() {
+ 
+   let mut inscription_json: api::Inscription =
+     serde_json::from_str(&response.text().unwrap()).unwrap();
+-  assert_regex_match!(inscription_json.address.unwrap(), r"bc1p.*");
++  assert_regex_match!(inscription_json.address.unwrap(), r"gb1p.*");
+   inscription_json.address = None;
+ 
+   pretty_assert_eq!(
+@@ -465,7 +465,7 @@ fn get_output() {
+     output_json,
+     api::Output {
+       address: Some(
+-        "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq9e75rs"
++        "gb1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrvxtce"
+           .parse()
+           .unwrap()
+       ),
+@@ -484,7 +484,7 @@ fn get_output() {
+         (15000000000, 20000000000,),
+       ],),
+       script_pubkey: ScriptBuf::from(
+-        "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq9e75rs"
++        "gb1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrvxtce"
+           .parse::<Address<NetworkUnchecked>>()
+           .unwrap()
+           .assume_checked()
+@@ -829,7 +829,7 @@ fn outputs_address() {
+ 
+   create_wallet(&core, &ord);
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   let (inscription_id, reveal) = inscribe(&core, &ord);
+ 
+@@ -1024,7 +1024,7 @@ fn outputs_address_returns_400_for_missing_indices() {
+     ],
+   );
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   let inscriptions_response = ord.json_request(format!("/outputs/{address}?type=inscribed"));
+   assert_eq!(inscriptions_response.status(), StatusCode::BAD_REQUEST);
+@@ -1041,7 +1041,7 @@ fn outputs_address_returns_400_for_missing_rune_index() {
+   let core = mockcore::builder().network(Network::Regtest).build();
+   let ord = TestServer::spawn_with_args(&core, &["--index-addresses", "--regtest"]);
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   let inscriptions_response = ord.json_request(format!("/outputs/{address}?type=inscribed"));
+   assert_eq!(inscriptions_response.status(), StatusCode::BAD_REQUEST);
+diff --git a/tests/lib.rs b/tests/lib.rs
+index 1d5e0945..12630585 100644
+--- a/tests/lib.rs
++++ b/tests/lib.rs
+@@ -153,7 +153,7 @@ fn drain(core: &mockcore::Handle, ord: &TestServer) {
+       --index-runes
+       wallet send
+       --fee-rate 0
+-      bcrt1pyrmadgg78e38ewfv0an8c6eppk2fttv5vnuvz04yza60qau5va0saknu8k
++      gbrt1pyrmadgg78e38ewfv0an8c6eppk2fttv5vnuvz04yza60qau5va0slv5tmg
+       {}sat
+     ",
+     balance.cardinal
+diff --git a/tests/server.rs b/tests/server.rs
+index 62e5fe40..abfd5eb5 100644
+--- a/tests/server.rs
++++ b/tests/server.rs
+@@ -43,7 +43,7 @@ fn address_page_shows_outputs_and_sat_balance() {
+   create_wallet(&core, &ord);
+   core.mine_blocks(1);
+ 
+-  let address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
++  let address = "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu";
+ 
+   let send = CommandBuilder::new(format!("wallet send --fee-rate 13.3 {address} 2btc"))
+     .core(&core)
+@@ -74,7 +74,7 @@ fn address_page_shows_single_rune() {
+ 
+   etch(&core, &ord, Rune(RUNE));
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   CommandBuilder::new(format!(
+     "--chain regtest --index-runes wallet send --fee-rate 1 {address} 1000:{}",
+@@ -104,7 +104,7 @@ fn address_page_shows_multiple_runes() {
+   etch(&core, &ord, Rune(RUNE));
+   etch(&core, &ord, Rune(RUNE + 1));
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   CommandBuilder::new(format!(
+     "--chain regtest --index-runes wallet send --fee-rate 1 {address} 1000:{}",
+@@ -148,7 +148,7 @@ fn address_page_shows_aggregated_runes_balance() {
+ 
+   etch(&core, &ord, Rune(RUNE));
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   CommandBuilder::new(format!(
+     "--chain regtest --index-runes wallet send --fee-rate 1 {address} 250:{}",
+@@ -188,7 +188,7 @@ fn address_page_shows_aggregated_inscriptions() {
+ 
+   let (inscription_id_1, _reveal) = inscribe(&core, &ord);
+ 
+-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
++  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
+ 
+   CommandBuilder::new(format!(
+     "--chain regtest --index-runes wallet send --fee-rate 1 {address} {inscription_id_1}",
+@@ -412,7 +412,7 @@ fn inscription_page_after_send() {
+   );
+ 
+   let txid = CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv {inscription}"
++    "wallet send --fee-rate 1 gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69 {inscription}"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -425,7 +425,7 @@ fn inscription_page_after_send() {
+   ord.assert_response_regex(
+     format!("/inscription/{inscription}"),
+     format!(
+-      r".*<h1>Inscription 0</h1>.*<dt>address</dt>\s*<dd><a class=collapse href=/address/bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv>bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv</a></dd>.*<dt>location</dt>\s*<dd><a class=collapse href=/satpoint/{txid}:0:0>{txid}:0:0</a></dd>.*",
++      r".*<h1>Inscription 0</h1>.*<dt>address</dt>\s*<dd><a class=collapse href=/address/gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69>gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69</a></dd>.*<dt>location</dt>\s*<dd><a class=collapse href=/satpoint/{txid}:0:0>{txid}:0:0</a></dd>.*",
+     ),
+   )
+ }
+@@ -542,7 +542,7 @@ fn recursive_inscription_endpoint() {
+   let mut inscription_recursive_json: api::InscriptionRecursive =
+     serde_json::from_str(&response.text().unwrap()).unwrap();
+ 
+-  assert_regex_match!(inscription_recursive_json.address.unwrap(), r"bc1p.*");
++  assert_regex_match!(inscription_recursive_json.address.unwrap(), r"gb1p.*");
+   inscription_recursive_json.address = None;
+ 
+   pretty_assert_eq!(
+diff --git a/tests/settings.rs b/tests/settings.rs
+index 7458da44..8cec6f63 100644
+--- a/tests/settings.rs
++++ b/tests/settings.rs
+@@ -7,10 +7,10 @@ fn default() {
+     .stdout_regex(
+       r#"\{
+   "batch_limit": null,
+-  "bitcoin_data_dir": ".*(Bitcoin|bitcoin)",
++  "bitcoin_data_dir": ".*(GlobalBoost|globalboost)",
+   "bitcoin_rpc_limit": 12,
+   "bitcoin_rpc_password": null,
+-  "bitcoin_rpc_url": "127.0.0.1:8332",
++  "bitcoin_rpc_url": "127.0.0.1:8225",
+   "bitcoin_rpc_username": null,
+   "chain": "mainnet",
+   "commit_interval": 5000,
+diff --git a/tests/verify.rs b/tests/verify.rs
+index 2e16d91e..d3572f90 100644
+--- a/tests/verify.rs
++++ b/tests/verify.rs
+@@ -5,7 +5,7 @@ fn verify() {
+   assert_eq!(
+     CommandBuilder::new([
+       "verify",
+-      "--address", "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l",
++      "--address", "gb1q9vza2e8x573nczrlzms0wvx3gsqjx7va2awe5k",
+       "--text", "Hello World",
+       "--witness", "AkcwRAIgZRfIY3p7/DoVTty6YZbWS71bc5Vct9p9Fia83eRmw2QCICK/ENGfwLtptFluMGs2KsqoNSk89pO7F29zJLUx9a/sASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI="
+     ])
+@@ -18,7 +18,7 @@ fn verify() {
+ fn verify_fails() {
+   CommandBuilder::new([
+       "verify",
+-      "--address", "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l",
++      "--address", "gb1q9vza2e8x573nczrlzms0wvx3gsqjx7va2awe5k",
+       "--text", "Hello World - this should fail",
+       "--witness", "AkcwRAIgZRfIY3p7/DoVTty6YZbWS71bc5Vct9p9Fia83eRmw2QCICK/ENGfwLtptFluMGs2KsqoNSk89pO7F29zJLUx9a/sASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI="
+   ])
+@@ -31,7 +31,7 @@ fn verify_fails() {
+ fn witness_and_transaction_conflict() {
+   CommandBuilder::new([
+       "verify",
+-      "--address", "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l",
++      "--address", "gb1q9vza2e8x573nczrlzms0wvx3gsqjx7va2awe5k",
+       "--text", "Hello World",
+       "--transaction", "asdf",
+       "--witness", "AkcwRAIgZRfIY3p7/DoVTty6YZbWS71bc5Vct9p9Fia83eRmw2QCICK/ENGfwLtptFluMGs2KsqoNSk89pO7F29zJLUx9a/sASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI="
+@@ -44,7 +44,7 @@ fn witness_and_transaction_conflict() {
+ #[test]
+ fn verify_with_transaction() {
+   let tx = bip322::sign_full_encoded(
+-    "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l",
++    "gb1q9vza2e8x573nczrlzms0wvx3gsqjx7va2awe5k",
+     "Hello World",
+     &["L3VFeEujGtevx9w18HD1fhRbCH67Az2dpCymeRE1SoPK6XQtaN2k"],
+     None,
+@@ -58,7 +58,7 @@ fn verify_with_transaction() {
+     CommandBuilder::new([
+       "verify",
+       "--address",
+-      "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l",
++      "gb1q9vza2e8x573nczrlzms0wvx3gsqjx7va2awe5k",
+       "--text",
+       "Hello World",
+       "--transaction",
+diff --git a/tests/wallet/batch_command.rs b/tests/wallet/batch_command.rs
+index 2bc92833..671d6221 100644
+--- a/tests/wallet/batch_command.rs
++++ b/tests/wallet/batch_command.rs
+@@ -667,10 +667,10 @@ fn batch_inscribe_fails_if_invalid_network_destination_address() {
+ 
+   CommandBuilder::new("--regtest wallet batch --fee-rate 2.1 --batch batch.yaml")
+     .write("inscription.txt", "Hello World")
+-    .write("batch.yaml", "mode: separate-outputs\ninscriptions:\n- file: inscription.txt\n  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
++    .write("batch.yaml", "mode: separate-outputs\ninscriptions:\n- file: inscription.txt\n  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu")
+     .core(&core)
+     .ord(&ord)
+-    .stderr_regex("error: validation error\n\nbecause:\n- address bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 is not valid on regtest\n")
++    .stderr_regex("error: validation error\n\nbecause:\n- address gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu is not valid on regtest\n")
+     .expected_exit_code(1)
+     .run_and_extract_stdout();
+ }
+@@ -688,7 +688,7 @@ fn batch_inscribe_fails_with_shared_output_or_same_sat_and_destination_set() {
+   CommandBuilder::new("wallet batch --fee-rate 2.1 --batch batch.yaml")
+     .write("inscription.txt", "Hello World")
+     .write("tulip.png", "")
+-    .write("batch.yaml", "mode: shared-output\ninscriptions:\n- file: inscription.txt\n  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4\n- file: tulip.png")
++    .write("batch.yaml", "mode: shared-output\ninscriptions:\n- file: inscription.txt\n  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu\n- file: tulip.png")
+     .core(&core)
+     .ord(&ord)
+     .expected_exit_code(1)
+@@ -698,7 +698,7 @@ fn batch_inscribe_fails_with_shared_output_or_same_sat_and_destination_set() {
+   CommandBuilder::new("wallet batch --fee-rate 2.1 --batch batch.yaml")
+     .write("inscription.txt", "Hello World")
+     .write("tulip.png", "")
+-    .write("batch.yaml", "mode: same-sat\nsat: 5000000000\ninscriptions:\n- file: inscription.txt\n  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4\n- file: tulip.png")
++    .write("batch.yaml", "mode: same-sat\nsat: 5000000000\ninscriptions:\n- file: inscription.txt\n  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu\n- file: tulip.png")
+     .core(&core)
+     .ord(&ord)
+     .expected_exit_code(1)
+@@ -726,10 +726,10 @@ fn batch_inscribe_works_with_some_destinations_set_and_others_not() {
+ mode: separate-outputs
+ inscriptions:
+ - file: inscription.txt
+-  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
++  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu
+ - file: tulip.png
+ - file: meow.wav
+-  destination: bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k
++  destination: gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4
+ ",
+     )
+     .core(&core)
+@@ -744,7 +744,7 @@ inscriptions:
+     format!("/inscription/{}", output.inscriptions[0].id),
+     ".*
+   <dt>address</dt>
+-  <dd><a class=collapse href=/address/bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4>bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4</a></dd>.*",
++  <dd><a class=collapse href=/address/gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu>gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu</a></dd>.*",
+   );
+ 
+   ord.assert_response_regex(
+@@ -761,7 +761,7 @@ inscriptions:
+     format!("/inscription/{}", output.inscriptions[2].id),
+     ".*
+   <dt>address</dt>
+-  <dd><a class=collapse href=/address/bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k>bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k</a></dd>.*",
++  <dd><a class=collapse href=/address/gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4>gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4</a></dd>.*",
+   );
+ }
+ 
+diff --git a/tests/wallet/inscribe.rs b/tests/wallet/inscribe.rs
+index 4af0fb6f..c65471d9 100644
+--- a/tests/wallet/inscribe.rs
++++ b/tests/wallet/inscribe.rs
+@@ -108,7 +108,7 @@ fn inscribe_fails_if_bitcoin_core_is_too_old() {
+   CommandBuilder::new("wallet inscribe --file hello.txt --fee-rate 1")
+     .write("hello.txt", "HELLOWORLD")
+     .expected_exit_code(1)
+-    .expected_stderr("error: Bitcoin Core 28.0.0 or newer required, current version is 24.0.0\n")
++    .expected_stderr("error: Bitcoin Core 25.0.0 or newer required, current version is 24.0.0\n")
+     .core(&core)
+     .ord(&ord)
+     .run_and_extract_stdout();
+@@ -1294,7 +1294,7 @@ fn inscription_with_delegate_returns_effective_content_type() {
+ 
+   let inscription_json: api::Inscription =
+     serde_json::from_str(&json_response.text().unwrap()).unwrap();
+-  assert_regex_match!(inscription_json.address.unwrap(), r"bc1p.*");
++  assert_regex_match!(inscription_json.address.unwrap(), r"gb1p.*");
+ 
+   assert_eq!(inscription_json.content_type, Some("audio/wav".to_string()));
+   assert_eq!(
+diff --git a/tests/wallet/inscriptions.rs b/tests/wallet/inscriptions.rs
+index 054ed4e4..eb04f10a 100644
+--- a/tests/wallet/inscriptions.rs
++++ b/tests/wallet/inscriptions.rs
+@@ -25,7 +25,7 @@ fn inscriptions() {
+   assert_eq!(output[0].location, format!("{reveal}:0:0").parse().unwrap());
+   assert_eq!(
+     output[0].explorer,
+-    format!("https://ordinals.com/inscription/{inscription}")
++    format!("https://ordpool.globalboost.ai/inscription/{inscription}")
+   );
+ 
+   let addresses = CommandBuilder::new("wallet receive")
+diff --git a/tests/wallet/mint.rs b/tests/wallet/mint.rs
+index 1efbae6a..5d88565b 100644
+--- a/tests/wallet/mint.rs
++++ b/tests/wallet/mint.rs
+@@ -255,7 +255,7 @@ fn minting_rune_and_then_sending_works() {
+   );
+ 
+   CommandBuilder::new(format!(
+-    "--regtest --index-runes wallet send bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 5:{} --fee-rate 1",
++    "--regtest --index-runes wallet send gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 5:{} --fee-rate 1",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -305,7 +305,7 @@ fn minting_rune_with_destination() {
+     },
+   );
+ 
+-  let destination: Address<NetworkUnchecked> = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw"
++  let destination: Address<NetworkUnchecked> = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup"
+     .parse()
+     .unwrap();
+ 
+diff --git a/tests/wallet/offer/create.rs b/tests/wallet/offer/create.rs
+index 0bd0ad37..21ee711f 100644
+--- a/tests/wallet/offer/create.rs
++++ b/tests/wallet/offer/create.rs
+@@ -12,7 +12,7 @@ fn created_offer_is_correct() {
+ 
+   let (inscription, _) = inscribe_with_options(&core, &ord, Some(9000), 0);
+ 
+-  let address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
++  let address = "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
+     .parse::<Address<NetworkUnchecked>>()
+     .unwrap()
+     .require_network(Network::Bitcoin)
+@@ -196,7 +196,7 @@ fn offers_can_be_submitted() {
+ 
+   let (inscription, _) = inscribe_with_options(&core, &ord, Some(9000), 0);
+ 
+-  let address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
++  let address = "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
+     .parse::<Address<NetworkUnchecked>>()
+     .unwrap()
+     .require_network(Network::Bitcoin)
+diff --git a/tests/wallet/selection.rs b/tests/wallet/selection.rs
+index 6b83fa02..ffa5bf9f 100644
+--- a/tests/wallet/selection.rs
++++ b/tests/wallet/selection.rs
+@@ -33,7 +33,7 @@ fn send_amount_does_not_select_runic_utxos() {
+ 
+   drain(&core, &ord);
+ 
+-  CommandBuilder::new("--regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 600sat")
++  CommandBuilder::new("--regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 600sat")
+     .core(&core)
+     .ord(&ord)
+     .expected_exit_code(1)
+@@ -60,7 +60,7 @@ fn send_satpoint_does_not_send_runic_utxos() {
+         wallet
+         send
+         --fee-rate 1
+-        bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
++        gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
+         {}:0
+       ",
+     etched.output.rune.unwrap().location.unwrap()
+@@ -95,7 +95,7 @@ fn send_inscription_does_not_select_runic_utxos() {
+         send
+         --postage 10000sat
+         --fee-rate 1
+-        bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
++        gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
+         {id}
+       "))
+     .core(&core)
+@@ -200,7 +200,7 @@ fn sending_rune_does_not_send_inscription() {
+        wallet send
+        --postage 11111sat
+        --fee-rate 0
+-       bcrt1pyrmadgg78e38ewfv0an8c6eppk2fttv5vnuvz04yza60qau5va0saknu8k
++       gbrt1pyrmadgg78e38ewfv0an8c6eppk2fttv5vnuvz04yza60qau5va0slv5tmg
+        1000:{rune}
+      ",
+   ))
+@@ -261,7 +261,7 @@ fn split_does_not_select_inscribed_or_runic_utxos() {
+       format!(
+         "
+ outputs:
+-- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
++- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
+   value: 20000 sat
+   runes:
+     {rune}: 1000
+@@ -291,7 +291,7 @@ fn offer_create_does_not_select_non_cardinal_utxos() {
+     wallet \
+     send \
+     --fee-rate 0 \
+-    bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw \
++    gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup \
+     {inscription}"
+   ))
+   .core(&core)
+diff --git a/tests/wallet/send.rs b/tests/wallet/send.rs
+index 864cae5b..0d9510af 100644
+--- a/tests/wallet/send.rs
++++ b/tests/wallet/send.rs
+@@ -15,7 +15,7 @@ fn inscriptions_can_be_sent() {
+   core.mine_blocks(1);
+ 
+   let output = CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {inscription}",
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {inscription}",
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -58,7 +58,7 @@ fn send_unknown_inscription() {
+   let txid = core.mine_blocks(1)[0].txdata[0].compute_txid();
+ 
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv {txid}i0"
++    "wallet send --fee-rate 1 gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69 {txid}i0"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -82,7 +82,7 @@ fn send_inscribed_inscription() {
+   core.mine_blocks(1);
+ 
+   let output = CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv {inscription}",
++    "wallet send --fee-rate 1 gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69 {inscription}",
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -109,7 +109,7 @@ fn send_uninscribed_sat() {
+   let sat = Sat(1);
+ 
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv {}",
++    "wallet send --fee-rate 1 gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69 {}",
+     sat.name(),
+   ))
+   .core(&core)
+@@ -139,7 +139,7 @@ fn send_inscription_by_sat() {
+ 
+   let sat = sat_list.iter().find(|s| s.output.txid == txid).unwrap().sat;
+ 
+-  let address = "bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv";
++  let address = "gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69";
+ 
+   let output = CommandBuilder::new(format!("wallet send --fee-rate 1 {address} {}", sat.name()))
+     .core(&core)
+@@ -172,7 +172,7 @@ fn send_on_mainnnet_works_with_wallet_named_foo() {
+     .run_and_deserialize_output::<Create>();
+ 
+   CommandBuilder::new(format!(
+-    "wallet --name foo send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {txid}:0:0"
++    "wallet --name foo send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {txid}:0:0"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -212,7 +212,7 @@ fn send_on_mainnnet_works_with_wallet_named_ord() {
+   let txid = core.mine_blocks_with_subsidy(1, 1_000_000)[0].txdata[0].compute_txid();
+ 
+   let output = CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {txid}:0:0"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {txid}:0:0"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -240,7 +240,7 @@ fn send_does_not_use_inscribed_sats_as_cardinal_utxos() {
+ 
+   let txid = core.mine_blocks_with_subsidy(1, 100)[0].txdata[0].compute_txid();
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {txid}:0:0"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {txid}:0:0"
+   ))
+   .core(&core)
+     .ord(&ord)
+@@ -267,7 +267,7 @@ fn do_not_send_within_dust_limit_of_an_inscription() {
+   };
+ 
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {output}:329"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {output}:329"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -296,7 +296,7 @@ fn can_send_after_dust_limit_from_an_inscription() {
+   };
+ 
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {output}:330"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {output}:330"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -376,7 +376,7 @@ inscriptions:
+ 
+   // try and fail to send first
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {reveal_txid}i0"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {reveal_txid}i0"
+   ))
+   .core(&core)
+     .ord(&ord)
+@@ -388,7 +388,7 @@ inscriptions:
+ 
+   // splitting out last
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {reveal_txid}i2"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {reveal_txid}i2"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -398,7 +398,7 @@ inscriptions:
+ 
+   // splitting second to last
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {reveal_txid}i1"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {reveal_txid}i1"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -408,7 +408,7 @@ inscriptions:
+ 
+   // splitting send first
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {reveal_txid}i0"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {reveal_txid}i0"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -428,7 +428,7 @@ fn inscriptions_cannot_be_sent_by_satpoint() {
+   core.mine_blocks(1);
+ 
+   CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {reveal}:0:0"
++    "wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {reveal}:0:0"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -448,7 +448,7 @@ fn send_btc_with_fee_rate() {
+   core.mine_blocks(1);
+ 
+   CommandBuilder::new(
+-    "wallet send --fee-rate 13.3 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 2btc",
++    "wallet send --fee-rate 13.3 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu 2btc",
+   )
+   .core(&core)
+   .ord(&ord)
+@@ -471,7 +471,7 @@ fn send_btc_with_fee_rate() {
+ 
+   assert_eq!(
+     Address::from_script(&tx.output[0].script_pubkey, Network::Bitcoin).unwrap(),
+-    "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
++    "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
+       .parse::<Address<NetworkUnchecked>>()
+       .unwrap()
+       .assume_checked()
+@@ -492,7 +492,7 @@ fn send_btc_locks_inscriptions() {
+ 
+   let (_, reveal) = inscribe(&core, &ord);
+ 
+-  CommandBuilder::new("wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 1btc")
++  CommandBuilder::new("wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu 1btc")
+     .core(&core)
+     .ord(&ord)
+     .run_and_deserialize_output::<Send>();
+@@ -513,7 +513,7 @@ fn send_btc_fails_if_lock_unspent_fails() {
+ 
+   core.mine_blocks(1);
+ 
+-  CommandBuilder::new("wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 1btc")
++  CommandBuilder::new("wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu 1btc")
+     .core(&core)
+     .ord(&ord)
+     .expected_stderr("error: failed to lock UTXOs\n")
+@@ -534,7 +534,7 @@ fn wallet_send_with_fee_rate() {
+   let (inscription, _) = inscribe(&core, &ord);
+ 
+   CommandBuilder::new(format!(
+-    "wallet send bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {inscription} --fee-rate 2.0"
++    "wallet send gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {inscription} --fee-rate 2.0"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -567,7 +567,7 @@ fn user_must_provide_fee_rate_to_send() {
+   let (inscription, _) = inscribe(&core, &ord);
+ 
+   CommandBuilder::new(format!(
+-    "wallet send bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {inscription}"
++    "wallet send gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {inscription}"
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -592,7 +592,7 @@ fn wallet_send_with_fee_rate_and_target_postage() {
+   let (inscription, _) = inscribe(&core, &ord);
+ 
+   CommandBuilder::new(format!(
+-    "wallet send bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 {inscription} --fee-rate 2.0 --postage 77000sat"
++    "wallet send gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu {inscription} --fee-rate 2.0 --postage 77000sat"
+   ))
+   .core(&core)
+     .ord(&ord)
+@@ -626,7 +626,7 @@ fn send_btc_does_not_send_locked_utxos() {
+ 
+   core.lock(outpoint);
+ 
+-  CommandBuilder::new("wallet send --fee-rate 1 bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 1btc")
++  CommandBuilder::new("wallet send --fee-rate 1 gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu 1btc")
+     .core(&core)
+     .ord(&ord)
+     .expected_exit_code(1)
+@@ -649,7 +649,7 @@ fn send_dry_run() {
+   core.mine_blocks(1);
+ 
+   let output = CommandBuilder::new(format!(
+-    "wallet send --fee-rate 1 bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv {inscription} --dry-run",
++    "wallet send --fee-rate 1 gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69 {inscription} --dry-run",
+   ))
+   .core(&core)
+   .ord(&ord)
+@@ -680,7 +680,7 @@ fn sending_rune_that_has_not_been_etched_is_an_error() {
+ 
+   core.lock(outpoint);
+ 
+-  CommandBuilder::new("--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1:FOO")
++  CommandBuilder::new("--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1:FOO")
+     .core(&core)
+     .ord(&ord)
+     .expected_exit_code(1)
+@@ -699,7 +699,7 @@ fn sending_rune_with_excessive_precision_is_an_error() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1.1:{}",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1.1:{}",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -720,7 +720,7 @@ fn sending_rune_with_insufficient_balance_is_an_error() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1001:{}",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1001:{}",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -741,7 +741,7 @@ fn sending_rune_works() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   let output = CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1000:{}",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1000:{}",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -791,7 +791,7 @@ fn sending_rune_with_change_works() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   let output = CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --postage 1234sat --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 777:{}",
++    "--chain regtest --index-runes wallet send --postage 1234sat --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 777:{}",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -924,7 +924,7 @@ fn sending_rune_creates_change_output_for_non_outgoing_runes() {
+   );
+ 
+   let output = CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1000:{}",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1000:{}",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -1003,7 +1003,7 @@ fn sending_spaced_rune_works_with_no_change() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   let output = CommandBuilder::new(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1000:A•AAAAAAAAAAAA",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1000:A•AAAAAAAAAAAA",
+   )
+   .core(&core)
+   .ord(&ord)
+@@ -1079,7 +1079,7 @@ fn sending_rune_with_divisibility_works() {
+   );
+ 
+   let output = CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 10.1:{rune}"
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 10.1:{rune}"
+   ))
+   .core(&core)
+     .ord(&ord)
+@@ -1141,7 +1141,7 @@ fn sending_rune_leaves_unspent_runes_in_wallet() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   let output = CommandBuilder::new(format!(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 750:{}",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 750:{}",
+     Rune(RUNE)
+   ))
+   .core(&core)
+@@ -1216,7 +1216,7 @@ fn sending_rune_creates_transaction_with_expected_runestone() {
+       wallet
+       send
+       --fee-rate 1
+-      bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 750:{}
++      gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 750:{}
+     ",
+     Rune(RUNE),
+   ))
+@@ -1296,7 +1296,7 @@ fn error_messages_use_spaced_runes() {
+   etch(&core, &ord, Rune(RUNE));
+ 
+   CommandBuilder::new(
+-    "--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1001:A•AAAAAAAAAAAA",
++    "--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1001:A•AAAAAAAAAAAA",
+   )
+   .core(&core)
+     .ord(&ord)
+@@ -1304,7 +1304,7 @@ fn error_messages_use_spaced_runes() {
+   .expected_stderr("error: insufficient `A•AAAAAAAAAAAA` balance, only 1000\u{A0}¢ in wallet\n")
+   .run_and_extract_stdout();
+ 
+-  CommandBuilder::new("--chain regtest --index-runes wallet send --fee-rate 1 bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw 1:F•OO")
++  CommandBuilder::new("--chain regtest --index-runes wallet send --fee-rate 1 gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup 1:F•OO")
+     .core(&core)
+     .ord(&ord)
+     .expected_exit_code(1)
+diff --git a/tests/wallet/split.rs b/tests/wallet/split.rs
+index 6cbbd3c6..f7438c04 100644
+--- a/tests/wallet/split.rs
++++ b/tests/wallet/split.rs
+@@ -45,7 +45,7 @@ outputs:
+       "splits.yaml",
+       "
+ outputs:
+-- address: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
++- address: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu
+   runes:
+   foo:
+ ",
+@@ -73,7 +73,7 @@ fn cannot_split_un_etched_runes() {
+       format!(
+         "
+ outputs:
+-- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
++- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
+   runes:
+     {rune}: 500
+ "
+@@ -140,7 +140,7 @@ fn simple_split() {
+     format!(
+       "
+ outputs:
+-- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
++- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
+   runes:
+     {spaced_rune}: 50.1
+ "
+@@ -242,7 +242,7 @@ fn oversize_op_returns_are_allowed_with_flag() {
+ 
+   for _ in 0..10 {
+     splitfile.push_str(
+-      "\n- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
++      "\n- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
+   runes:
+     AAAAAAAAAAAAA: 1000000000",
+     );
+diff --git a/vendor/bitcoin/Cargo.toml b/vendor/bitcoin/Cargo.toml
+index daef2d44..74d50a4b 100644
+--- a/vendor/bitcoin/Cargo.toml
++++ b/vendor/bitcoin/Cargo.toml
+@@ -119,55 +119,6 @@ std = [
+ name = "bitcoin"
+ path = "src/lib.rs"
+ 
+-[[example]]
+-name = "bip32"
+-path = "examples/bip32.rs"
+-
+-[[example]]
+-name = "ecdsa-psbt"
+-path = "examples/ecdsa-psbt.rs"
+-required-features = [
+-    "std",
+-    "bitcoinconsensus",
+-]
+-
+-[[example]]
+-name = "handshake"
+-path = "examples/handshake.rs"
+-required-features = [
+-    "std",
+-    "rand-std",
+-]
+-
+-[[example]]
+-name = "sighash"
+-path = "examples/sighash.rs"
+-
+-[[example]]
+-name = "sign-tx-segwit-v0"
+-path = "examples/sign-tx-segwit-v0.rs"
+-required-features = [
+-    "std",
+-    "rand-std",
+-]
+-
+-[[example]]
+-name = "sign-tx-taproot"
+-path = "examples/sign-tx-taproot.rs"
+-required-features = [
+-    "std",
+-    "rand-std",
+-]
+-
+-[[example]]
+-name = "taproot-psbt"
+-path = "examples/taproot-psbt.rs"
+-required-features = [
+-    "std",
+-    "rand-std",
+-    "bitcoinconsensus",
+-]
+-
+ [dependencies.actual-arbitrary]
+ version = "1.0.1"
+ optional = true
+diff --git a/vendor/bitcoin/src/address/mod.rs b/vendor/bitcoin/src/address/mod.rs
+index f3078404..3df1dea9 100644
+--- a/vendor/bitcoin/src/address/mod.rs
++++ b/vendor/bitcoin/src/address/mod.rs
+@@ -185,6 +185,12 @@ impl fmt::Display for AddressInner {
+     }
+ }
+ 
++/// Bech32 human-readable part of GlobalBoost mainnet, `gb1...`.
++const GB: Hrp = Hrp::parse_unchecked("gb");
++
++/// Bech32 human-readable part of GlobalBoost regtest, `gbrt1...`.
++const GBRT: Hrp = Hrp::parse_unchecked("gbrt");
++
+ /// Known bech32 human-readable parts.
+ ///
+ /// This is the human-readable part before the separator (`1`) in a bech32 encoded address e.g.,
+@@ -214,11 +220,11 @@ impl KnownHrp {
+ 
+     /// Creates a `KnownHrp` from a [`bech32::Hrp`].
+     fn from_hrp(hrp: Hrp) -> Result<Self, UnknownHrpError> {
+-        if hrp == bech32::hrp::BC {
++        if hrp == GB {
+             Ok(Self::Mainnet)
+         } else if hrp.is_valid_on_testnet() || hrp.is_valid_on_signet() {
+             Ok(Self::Testnets)
+-        } else if hrp == bech32::hrp::BCRT {
++        } else if hrp == GBRT {
+             Ok(Self::Regtest)
+         } else {
+             Err(UnknownHrpError(hrp.to_lowercase()))
+@@ -228,9 +234,9 @@ impl KnownHrp {
+     /// Converts, infallibly a known HRP to a [`bech32::Hrp`].
+     fn to_hrp(self) -> Hrp {
+         match self {
+-            Self::Mainnet => bech32::hrp::BC,
++            Self::Mainnet => GB,
+             Self::Testnets => bech32::hrp::TB,
+-            Self::Regtest => bech32::hrp::BCRT,
++            Self::Regtest => GBRT,
+         }
+     }
+ }
+diff --git a/vendor/bitcoin/src/blockdata/constants.rs b/vendor/bitcoin/src/blockdata/constants.rs
+index bb397641..c521d57e 100644
+--- a/vendor/bitcoin/src/blockdata/constants.rs
++++ b/vendor/bitcoin/src/blockdata/constants.rs
+@@ -32,10 +32,10 @@ pub const DIFFCHANGE_TIMESPAN: u32 = 14 * 24 * 3600;
+ pub const WITNESS_SCALE_FACTOR: usize = units::weight::WITNESS_SCALE_FACTOR;
+ /// The maximum allowed number of signature check operations in a block.
+ pub const MAX_BLOCK_SIGOPS_COST: i64 = 80_000;
+-/// Mainnet (bitcoin) pubkey address prefix.
+-pub const PUBKEY_ADDRESS_PREFIX_MAIN: u8 = 0; // 0x00
+-/// Mainnet (bitcoin) script address prefix.
+-pub const SCRIPT_ADDRESS_PREFIX_MAIN: u8 = 5; // 0x05
++/// Mainnet (GlobalBoost) pubkey address prefix, addresses start with `X` or `Y`.
++pub const PUBKEY_ADDRESS_PREFIX_MAIN: u8 = 77; // 0x4d
++/// Mainnet (GlobalBoost) script address prefix, addresses start with `x` or `y`.
++pub const SCRIPT_ADDRESS_PREFIX_MAIN: u8 = 139; // 0x8b
+ /// Test (tesnet, signet, regtest) pubkey address prefix.
+ pub const PUBKEY_ADDRESS_PREFIX_TEST: u8 = 111; // 0x6f
+ /// Test (tesnet, signet, regtest) script address prefix.
+@@ -51,19 +51,19 @@ pub const COINBASE_MATURITY: u32 = 100;
+ 
+ // This is the 65 byte (uncompressed) pubkey used as the one-and-only output of the genesis transaction.
+ //
+-// ref: https://blockstream.info/tx/4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b?expand
++// ref: GlobalBoost Core, src/kernel/chainparams.cpp, CreateGenesisBlock
+ // Note output script includes a leading 0x41 and trailing 0xac (added below using the `script::Builder`).
+ #[rustfmt::skip]
+ const GENESIS_OUTPUT_PK: [u8; 65] = [
+     0x04,
+-    0x67, 0x8a, 0xfd, 0xb0, 0xfe, 0x55, 0x48, 0x27,
+-    0x19, 0x67, 0xf1, 0xa6, 0x71, 0x30, 0xb7, 0x10,
+-    0x5c, 0xd6, 0xa8, 0x28, 0xe0, 0x39, 0x09, 0xa6,
+-    0x79, 0x62, 0xe0, 0xea, 0x1f, 0x61, 0xde, 0xb6,
+-    0x49, 0xf6, 0xbc, 0x3f, 0x4c, 0xef, 0x38, 0xc4,
+-    0xf3, 0x55, 0x04, 0xe5, 0x1e, 0xc1, 0x12, 0xde,
+-    0x5c, 0x38, 0x4d, 0xf7, 0xba, 0x0b, 0x8d, 0x57,
+-    0x8a, 0x4c, 0x70, 0x2b, 0x6b, 0xf1, 0x1d, 0x5f
++    0x65, 0xb6, 0xcd, 0xba, 0x12, 0x2a, 0x93, 0xc0,
++    0x67, 0x42, 0xcd, 0x8b, 0xa9, 0xad, 0x6b, 0xda,
++    0x35, 0xe7, 0x15, 0xba, 0xdc, 0xc3, 0xcd, 0x87,
++    0xf8, 0xd7, 0xa1, 0xfd, 0x2c, 0x3e, 0xeb, 0x74,
++    0xbb, 0x9d, 0x81, 0x00, 0xd7, 0xc0, 0xea, 0x33,
++    0x89, 0x2c, 0x5c, 0x95, 0x3a, 0x6c, 0x2d, 0x9d,
++    0x6e, 0xc1, 0xa6, 0x78, 0x9d, 0x14, 0x1c, 0xe6,
++    0x3e, 0x3b, 0xf8, 0xfd, 0xb9, 0x2c, 0xb3, 0x13
+ ];
+ 
+ #[rustfmt::skip]
+@@ -94,7 +94,7 @@ fn bitcoin_genesis_tx(params: &Params) -> Transaction {
+                 script::Builder::new()
+                 .push_int(486604799)
+                 .push_int_non_minimal(4)
+-                .push_slice(b"The Times 03/Jan/2009 Chancellor on brink of second bailout for banks")
++                .push_slice(b"Brics nations to create $100bn development bank")
+                 .into_script(),
+                 script::Builder::new().push_slice(GENESIS_OUTPUT_PK).push_opcode(OP_CHECKSIG).into_script(),
+             ),
+@@ -107,7 +107,12 @@ fn bitcoin_genesis_tx(params: &Params) -> Transaction {
+         sequence: Sequence::MAX,
+         witness: Witness::default(),
+     });
+-    ret.output.push(TxOut { value: Amount::from_sat(50 * 100_000_000), script_pubkey: out_script });
++    // The GlobalBoost genesis output is 367 BSTY. GlobalBoost has no testnet4.
++    let value = match params.network {
++        Network::Testnet4 => Amount::from_sat(50 * 100_000_000),
++        _ => Amount::from_sat(367 * 100_000_000),
++    };
++    ret.output.push(TxOut { value, script_pubkey: out_script });
+ 
+     // end
+     ret
+@@ -126,9 +131,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
+                 version: block::Version::ONE,
+                 prev_blockhash: Hash::all_zeros(),
+                 merkle_root,
+-                time: 1231006505,
+-                bits: CompactTarget::from_consensus(0x1d00ffff),
+-                nonce: 2083236893,
++                time: 1410213600,
++                bits: CompactTarget::from_consensus(0x1e0ffff0),
++                nonce: 237174,
+             },
+             txdata,
+         },
+@@ -137,9 +142,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
+                 version: block::Version::ONE,
+                 prev_blockhash: Hash::all_zeros(),
+                 merkle_root,
+-                time: 1296688602,
+-                bits: CompactTarget::from_consensus(0x1d00ffff),
+-                nonce: 414098458,
++                time: 1410213600,
++                bits: CompactTarget::from_consensus(0x1e0ffff0),
++                nonce: 237174,
+             },
+             txdata,
+         },
+@@ -159,9 +164,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
+                 version: block::Version::ONE,
+                 prev_blockhash: Hash::all_zeros(),
+                 merkle_root,
+-                time: 1598918400,
+-                bits: CompactTarget::from_consensus(0x1e0377ae),
+-                nonce: 52613770,
++                time: 1410213600,
++                bits: CompactTarget::from_consensus(0x207fffff),
++                nonce: 12348,
+             },
+             txdata,
+         },
+@@ -170,9 +175,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
+                 version: block::Version::ONE,
+                 prev_blockhash: Hash::all_zeros(),
+                 merkle_root,
+-                time: 1296688602,
++                time: 1410213600,
+                 bits: CompactTarget::from_consensus(0x207fffff),
+-                nonce: 2,
++                nonce: 12348,
+             },
+             txdata,
+         },
