@@ -224,6 +224,13 @@ impl Index {
     settings: &Settings,
     event_sender: Option<tokio::sync::mpsc::Sender<Event>>,
   ) -> Result<Self> {
+    // Sat numbers in the `ordinals` crate follow Bitcoin's subsidy schedule, so
+    // they would be wrong for GlobalBoost. Nothing else depends on them.
+    ensure!(
+      !settings.index_sats_raw() || cfg!(test) || settings.integration_test(),
+      "`--index-sats` is not supported on GlobalBoost: this build would number boosts with Bitcoin's block subsidy. Ordpool GlobalBoost shows correct boost numbers.",
+    );
+
     let client = settings.bitcoin_rpc_client(None)?;
 
     let path = settings.index().to_owned();

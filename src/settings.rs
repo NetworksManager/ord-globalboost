@@ -322,11 +322,11 @@ impl Settings {
         if cfg!(target_os = "linux") {
           dirs::home_dir()
             .ok_or_else(|| anyhow!("failed to get cookie file path: could not get home dir"))?
-            .join(".bitcoin")
+            .join(".globalboost")
         } else {
           dirs::data_dir()
             .ok_or_else(|| anyhow!("failed to get cookie file path: could not get data dir"))?
-            .join("Bitcoin")
+            .join("GlobalBoost")
         }
       }
     };
@@ -394,7 +394,7 @@ impl Settings {
     Ok(
       dirs::data_dir()
         .context("could not get data dir")?
-        .join("ord"),
+        .join("ord-globalboost"),
     )
   }
 
@@ -511,11 +511,11 @@ impl Settings {
     } else if cfg!(target_os = "linux") {
       dirs::home_dir()
         .ok_or_else(|| anyhow!("failed to get cookie file path: could not get home dir"))?
-        .join(".bitcoin")
+        .join(".globalboost")
     } else {
       dirs::data_dir()
         .ok_or_else(|| anyhow!("failed to get cookie file path: could not get data dir"))?
-        .join("Bitcoin")
+        .join("GlobalBoost")
     };
 
     let path = self.chain().join_with_data_dir(path);
@@ -758,7 +758,7 @@ mod tests {
   fn use_default_network() {
     let settings = parse(&[]);
 
-    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:8332/");
+    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:8225/");
 
     assert!(settings.cookie_file().unwrap().ends_with(".cookie"));
   }
@@ -767,7 +767,7 @@ mod tests {
   fn uses_network_defaults() {
     let settings = parse(&["--chain=signet"]);
 
-    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:38332/");
+    assert_eq!(settings.bitcoin_rpc_url(None), "127.0.0.1:38225/");
 
     assert!(
       settings
@@ -788,7 +788,7 @@ mod tests {
     let cookie_file = parse(&[]).cookie_file().unwrap().display().to_string();
 
     assert!(cookie_file.ends_with(if cfg!(target_os = "linux") {
-      "/.bitcoin/.cookie"
+      "/.globalboost/.cookie"
     } else if cfg!(windows) {
       r"\Bitcoin\.cookie"
     } else {
@@ -805,7 +805,7 @@ mod tests {
       .to_string();
 
     assert!(cookie_file.ends_with(if cfg!(target_os = "linux") {
-      "/.bitcoin/signet/.cookie"
+      "/.globalboost/signet/.cookie"
     } else if cfg!(windows) {
       r"\Bitcoin\signet\.cookie"
     } else {
@@ -819,7 +819,7 @@ mod tests {
       .to_string();
 
     assert!(cookie_file.ends_with(if cfg!(target_os = "linux") {
-      "/.bitcoin/testnet4/.cookie"
+      "/.globalboost/testnet4/.cookie"
     } else if cfg!(windows) {
       r"\Bitcoin\testnet4\.cookie"
     } else {
@@ -846,7 +846,11 @@ mod tests {
   fn mainnet_data_dir() {
     let data_dir = parse(&[]).data_dir().display().to_string();
     assert!(
-      data_dir.ends_with(if cfg!(windows) { r"\ord" } else { "/ord" }),
+      data_dir.ends_with(if cfg!(windows) {
+        r"\ord-globalboost"
+      } else {
+        "/ord-globalboost"
+      }),
       "{data_dir}"
     );
   }
@@ -856,9 +860,9 @@ mod tests {
     let data_dir = parse(&["--chain=signet"]).data_dir().display().to_string();
     assert!(
       data_dir.ends_with(if cfg!(windows) {
-        r"\ord\signet"
+        r"\ord-globalboost\signet"
       } else {
-        "/ord/signet"
+        "/ord-globalboost/signet"
       }),
       "{data_dir}"
     );
@@ -889,46 +893,46 @@ mod tests {
       assert!(data_dir.ends_with(suffix), "{data_dir}");
     }
 
-    check_network_alias("main", "ord");
-    check_network_alias("mainnet", "ord");
+    check_network_alias("main", "ord-globalboost");
+    check_network_alias("mainnet", "ord-globalboost");
     check_network_alias(
       "regtest",
       if cfg!(windows) {
-        r"ord\regtest"
+        r"ord-globalboost\regtest"
       } else {
-        "ord/regtest"
+        "ord-globalboost/regtest"
       },
     );
     check_network_alias(
       "signet",
       if cfg!(windows) {
-        r"ord\signet"
+        r"ord-globalboost\signet"
       } else {
-        "ord/signet"
+        "ord-globalboost/signet"
       },
     );
     check_network_alias(
       "test",
       if cfg!(windows) {
-        r"ord\testnet3"
+        r"ord-globalboost\testnet3"
       } else {
-        "ord/testnet3"
+        "ord-globalboost/testnet3"
       },
     );
     check_network_alias(
       "testnet",
       if cfg!(windows) {
-        r"ord\testnet3"
+        r"ord-globalboost\testnet3"
       } else {
-        "ord/testnet3"
+        "ord-globalboost/testnet3"
       },
     );
     check_network_alias(
       "testnet4",
       if cfg!(windows) {
-        r"ord\testnet4"
+        r"ord-globalboost\testnet4"
       } else {
-        "ord/testnet4"
+        "ord-globalboost/testnet4"
       },
     );
   }

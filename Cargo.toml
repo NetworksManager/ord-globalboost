@@ -1,7 +1,7 @@
 [package]
 name = "ord"
 description = "◉ Ordinal wallet and block explorer"
-version = "0.29.2"
+version = "0.29.2+globalboost.1"
 autotests = false
 autobins = false
 
@@ -18,6 +18,12 @@ maintainer = "The Ord Maintainers"
 
 [workspace]
 members = [".", "crates/*"]
+exclude = ["vendor"]
+
+# rust-bitcoin with GlobalBoost address prefixes and genesis blocks. Every crate
+# in the tree resolves to this copy, including miniscript and bitcoincore-rpc.
+[patch.crates-io]
+bitcoin = { path = "vendor/bitcoin" }
 
 [workspace.package]
 authors = ["The Ord Maintainers"]

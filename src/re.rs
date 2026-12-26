@@ -6,9 +6,8 @@ macro_rules! re {
   };
 }
 
-pub(crate) static ADDRESS: LazyLock<Regex> = re!(
-  r"((bc1|tb1|bcrt1)[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{39,60}|[123][a-km-zA-HJ-NP-Z1-9]{25,34})"
-);
+pub(crate) static ADDRESS: LazyLock<Regex> =
+  re!(r"((gb1|tb1|gbrt1)[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{39,60}|[XYxy][a-km-zA-HJ-NP-Z1-9]{33})");
 pub(crate) static COINKITE_SATSCARD_URL: LazyLock<Regex> =
   re!(r"https://(get)?satscard.com/start#(?<parameters>.*)");
 pub(crate) static HASH: LazyLock<Regex> = re!(r"[[:xdigit:]]{64}");

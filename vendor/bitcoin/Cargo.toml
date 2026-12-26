@@ -119,55 +119,6 @@ std = [
 name = "bitcoin"
 path = "src/lib.rs"
 
-[[example]]
-name = "bip32"
-path = "examples/bip32.rs"
-
-[[example]]
-name = "ecdsa-psbt"
-path = "examples/ecdsa-psbt.rs"
-required-features = [
-    "std",
-    "bitcoinconsensus",
-]
-
-[[example]]
-name = "handshake"
-path = "examples/handshake.rs"
-required-features = [
-    "std",
-    "rand-std",
-]
-
-[[example]]
-name = "sighash"
-path = "examples/sighash.rs"
-
-[[example]]
-name = "sign-tx-segwit-v0"
-path = "examples/sign-tx-segwit-v0.rs"
-required-features = [
-    "std",
-    "rand-std",
-]
-
-[[example]]
-name = "sign-tx-taproot"
-path = "examples/sign-tx-taproot.rs"
-required-features = [
-    "std",
-    "rand-std",
-]
-
-[[example]]
-name = "taproot-psbt"
-path = "examples/taproot-psbt.rs"
-required-features = [
-    "std",
-    "rand-std",
-    "bitcoinconsensus",
-]
-
 [dependencies.actual-arbitrary]
 version = "1.0.1"
 optional = true

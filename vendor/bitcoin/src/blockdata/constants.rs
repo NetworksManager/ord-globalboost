@@ -32,10 +32,10 @@ pub const DIFFCHANGE_TIMESPAN: u32 = 14 * 24 * 3600;
 pub const WITNESS_SCALE_FACTOR: usize = units::weight::WITNESS_SCALE_FACTOR;
 /// The maximum allowed number of signature check operations in a block.
 pub const MAX_BLOCK_SIGOPS_COST: i64 = 80_000;
-/// Mainnet (bitcoin) pubkey address prefix.
-pub const PUBKEY_ADDRESS_PREFIX_MAIN: u8 = 0; // 0x00
-/// Mainnet (bitcoin) script address prefix.
-pub const SCRIPT_ADDRESS_PREFIX_MAIN: u8 = 5; // 0x05
+/// Mainnet (GlobalBoost) pubkey address prefix, addresses start with `X` or `Y`.
+pub const PUBKEY_ADDRESS_PREFIX_MAIN: u8 = 77; // 0x4d
+/// Mainnet (GlobalBoost) script address prefix, addresses start with `x` or `y`.
+pub const SCRIPT_ADDRESS_PREFIX_MAIN: u8 = 139; // 0x8b
 /// Test (tesnet, signet, regtest) pubkey address prefix.
 pub const PUBKEY_ADDRESS_PREFIX_TEST: u8 = 111; // 0x6f
 /// Test (tesnet, signet, regtest) script address prefix.
@@ -51,19 +51,19 @@ pub const COINBASE_MATURITY: u32 = 100;
 
 // This is the 65 byte (uncompressed) pubkey used as the one-and-only output of the genesis transaction.
 //
-// ref: https://blockstream.info/tx/4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b?expand
+// ref: GlobalBoost Core, src/kernel/chainparams.cpp, CreateGenesisBlock
 // Note output script includes a leading 0x41 and trailing 0xac (added below using the `script::Builder`).
 #[rustfmt::skip]
 const GENESIS_OUTPUT_PK: [u8; 65] = [
     0x04,
-    0x67, 0x8a, 0xfd, 0xb0, 0xfe, 0x55, 0x48, 0x27,
-    0x19, 0x67, 0xf1, 0xa6, 0x71, 0x30, 0xb7, 0x10,
-    0x5c, 0xd6, 0xa8, 0x28, 0xe0, 0x39, 0x09, 0xa6,
-    0x79, 0x62, 0xe0, 0xea, 0x1f, 0x61, 0xde, 0xb6,
-    0x49, 0xf6, 0xbc, 0x3f, 0x4c, 0xef, 0x38, 0xc4,
-    0xf3, 0x55, 0x04, 0xe5, 0x1e, 0xc1, 0x12, 0xde,
-    0x5c, 0x38, 0x4d, 0xf7, 0xba, 0x0b, 0x8d, 0x57,
-    0x8a, 0x4c, 0x70, 0x2b, 0x6b, 0xf1, 0x1d, 0x5f
+    0x65, 0xb6, 0xcd, 0xba, 0x12, 0x2a, 0x93, 0xc0,
+    0x67, 0x42, 0xcd, 0x8b, 0xa9, 0xad, 0x6b, 0xda,
+    0x35, 0xe7, 0x15, 0xba, 0xdc, 0xc3, 0xcd, 0x87,
+    0xf8, 0xd7, 0xa1, 0xfd, 0x2c, 0x3e, 0xeb, 0x74,
+    0xbb, 0x9d, 0x81, 0x00, 0xd7, 0xc0, 0xea, 0x33,
+    0x89, 0x2c, 0x5c, 0x95, 0x3a, 0x6c, 0x2d, 0x9d,
+    0x6e, 0xc1, 0xa6, 0x78, 0x9d, 0x14, 0x1c, 0xe6,
+    0x3e, 0x3b, 0xf8, 0xfd, 0xb9, 0x2c, 0xb3, 0x13
 ];
 
 #[rustfmt::skip]
@@ -94,7 +94,7 @@ fn bitcoin_genesis_tx(params: &Params) -> Transaction {
                 script::Builder::new()
                 .push_int(486604799)
                 .push_int_non_minimal(4)
-                .push_slice(b"The Times 03/Jan/2009 Chancellor on brink of second bailout for banks")
+                .push_slice(b"Brics nations to create $100bn development bank")
                 .into_script(),
                 script::Builder::new().push_slice(GENESIS_OUTPUT_PK).push_opcode(OP_CHECKSIG).into_script(),
             ),
@@ -107,7 +107,12 @@ fn bitcoin_genesis_tx(params: &Params) -> Transaction {
         sequence: Sequence::MAX,
         witness: Witness::default(),
     });
-    ret.output.push(TxOut { value: Amount::from_sat(50 * 100_000_000), script_pubkey: out_script });
+    // The GlobalBoost genesis output is 367 BSTY. GlobalBoost has no testnet4.
+    let value = match params.network {
+        Network::Testnet4 => Amount::from_sat(50 * 100_000_000),
+        _ => Amount::from_sat(367 * 100_000_000),
+    };
+    ret.output.push(TxOut { value, script_pubkey: out_script });
 
     // end
     ret
@@ -126,9 +131,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
                 version: block::Version::ONE,
                 prev_blockhash: Hash::all_zeros(),
                 merkle_root,
-                time: 1231006505,
-                bits: CompactTarget::from_consensus(0x1d00ffff),
-                nonce: 2083236893,
+                time: 1410213600,
+                bits: CompactTarget::from_consensus(0x1e0ffff0),
+                nonce: 237174,
             },
             txdata,
         },
@@ -137,9 +142,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
                 version: block::Version::ONE,
                 prev_blockhash: Hash::all_zeros(),
                 merkle_root,
-                time: 1296688602,
-                bits: CompactTarget::from_consensus(0x1d00ffff),
-                nonce: 414098458,
+                time: 1410213600,
+                bits: CompactTarget::from_consensus(0x1e0ffff0),
+                nonce: 237174,
             },
             txdata,
         },
@@ -159,9 +164,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
                 version: block::Version::ONE,
                 prev_blockhash: Hash::all_zeros(),
                 merkle_root,
-                time: 1598918400,
-                bits: CompactTarget::from_consensus(0x1e0377ae),
-                nonce: 52613770,
+                time: 1410213600,
+                bits: CompactTarget::from_consensus(0x207fffff),
+                nonce: 12348,
             },
             txdata,
         },
@@ -170,9 +175,9 @@ pub fn genesis_block(params: impl AsRef<Params>) -> Block {
                 version: block::Version::ONE,
                 prev_blockhash: Hash::all_zeros(),
                 merkle_root,
-                time: 1296688602,
+                time: 1410213600,
                 bits: CompactTarget::from_consensus(0x207fffff),
-                nonce: 2,
+                nonce: 12348,
             },
             txdata,
         },

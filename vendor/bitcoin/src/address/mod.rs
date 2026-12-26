@@ -185,6 +185,12 @@ impl fmt::Display for AddressInner {
     }
 }
 
+/// Bech32 human-readable part of GlobalBoost mainnet, `gb1...`.
+const GB: Hrp = Hrp::parse_unchecked("gb");
+
+/// Bech32 human-readable part of GlobalBoost regtest, `gbrt1...`.
+const GBRT: Hrp = Hrp::parse_unchecked("gbrt");
+
 /// Known bech32 human-readable parts.
 ///
 /// This is the human-readable part before the separator (`1`) in a bech32 encoded address e.g.,
@@ -214,11 +220,11 @@ impl KnownHrp {
 
     /// Creates a `KnownHrp` from a [`bech32::Hrp`].
     fn from_hrp(hrp: Hrp) -> Result<Self, UnknownHrpError> {
-        if hrp == bech32::hrp::BC {
+        if hrp == GB {
             Ok(Self::Mainnet)
         } else if hrp.is_valid_on_testnet() || hrp.is_valid_on_signet() {
             Ok(Self::Testnets)
-        } else if hrp == bech32::hrp::BCRT {
+        } else if hrp == GBRT {
             Ok(Self::Regtest)
         } else {
             Err(UnknownHrpError(hrp.to_lowercase()))
@@ -228,9 +234,9 @@ impl KnownHrp {
     /// Converts, infallibly a known HRP to a [`bech32::Hrp`].
     fn to_hrp(self) -> Hrp {
         match self {
-            Self::Mainnet => bech32::hrp::BC,
+            Self::Mainnet => GB,
             Self::Testnets => bech32::hrp::TB,
-            Self::Regtest => bech32::hrp::BCRT,
+            Self::Regtest => GBRT,
         }
     }
 }

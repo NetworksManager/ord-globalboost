@@ -645,7 +645,10 @@ impl Wallet {
   }
 
   pub(crate) fn check_version(client: Client) -> Result<Client> {
-    const MIN_VERSION: usize = 280000;
+    // GlobalBoost Core is based on Bitcoin Core 25, which has every RPC call and
+    // argument used here, `maxburnamount` being the newest. Upstream raised the
+    // number to 28 in #4185 without changing any code.
+    const MIN_VERSION: usize = 250000;
 
     let bitcoin_version = client.version()?;
     if bitcoin_version < MIN_VERSION {

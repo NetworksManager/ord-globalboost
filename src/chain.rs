@@ -1,4 +1,4 @@
-use {super::*, clap::ValueEnum};
+use {super::*, clap::ValueEnum, ordinals::COIN_VALUE};
 
 #[derive(Default, ValueEnum, Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -28,10 +28,10 @@ impl Chain {
 
   pub(crate) fn default_rpc_port(self) -> u16 {
     match self {
-      Self::Mainnet => 8332,
+      Self::Mainnet => 8225,
       Self::Regtest => 18443,
-      Self::Signet => 38332,
-      Self::Testnet => 18332,
+      Self::Signet => 38225,
+      Self::Testnet => 18225,
       Self::Testnet4 => 48332,
     }
   }
@@ -45,10 +45,12 @@ impl Chain {
 
   pub(crate) fn first_inscription_height(self) -> u32 {
     match self {
-      Self::Mainnet => 767430,
+      // Taproot `min_activation_height` in GlobalBoost Core. Inscriptions need
+      // taproot, so there are none before it.
+      Self::Mainnet => 443000,
       Self::Regtest => 0,
-      Self::Signet => 112402,
-      Self::Testnet => 2413343,
+      Self::Signet => 0,
+      Self::Testnet => 0,
       Self::Testnet4 => 0,
     }
   }
@@ -59,6 +61,8 @@ impl Chain {
 
   pub(crate) fn jubilee_height(self) -> u32 {
     match self {
+      // Same as Bitcoin on purpose: ord-globalboost and Ordpool GlobalBoost both
+      // number inscriptions with this height.
       Self::Mainnet => 824544,
       Self::Regtest => 110,
       Self::Signet => 175392,
@@ -69,13 +73,26 @@ impl Chain {
 
   pub(crate) fn subsidy_halving_interval(self) -> u32 {
     match self {
-      Self::Mainnet | Self::Signet | Self::Testnet | Self::Testnet4 => SUBSIDY_HALVING_INTERVAL,
+      Self::Mainnet | Self::Signet => 240_000,
+      Self::Testnet | Self::Testnet4 => SUBSIDY_HALVING_INTERVAL,
       Self::Regtest => 150,
     }
   }
 
+  /// Mirrors `GetBlockSubsidy` in GlobalBoost Core. The updater uses this to
+  /// follow inscriptions that are spent as fees into the coinbase.
   pub(crate) fn subsidy(self, height: Height) -> u64 {
-    Epoch(height.n() / self.subsidy_halving_interval()).subsidy()
+    const EARLY_REWARD_END: u32 = 17_291;
+
+    let halvings = height.n() / self.subsidy_halving_interval();
+
+    if halvings >= 64 {
+      0
+    } else if height.n() < EARLY_REWARD_END {
+      347 * COIN_VALUE
+    } else {
+      (50 * COIN_VALUE) >> halvings
+    }
   }
 
   pub(crate) fn genesis_block(self) -> Block {
@@ -152,6 +169,97 @@ impl FromStr for Chain {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn globalboost_genesis_blocks_match_core() {
+    #[track_caller]
+    fn case(chain: Chain, hash: &str) {
+      let block = chain.genesis_block();
+      assert_eq!(block.block_hash().to_string(), hash);
+      assert_eq!(
+        block.header.merkle_root.to_string(),
+        "acd715d33d3288f616bfe281819a4d84bdea206b8c06088eec584095f5de891c"
+      );
+      assert!(block.check_merkle_root());
+    }
+
+    let main = "2e28050194ad73f2405394d2f081361a23c2df8904ec7f026a018bbe148d5adf";
+    let regtest = "9d78dbf0deeb8c66bf816db67d551e5f537d410de22e0e962836efc819bc35c3";
+    case(Chain::Mainnet, main);
+    case(Chain::Testnet, main);
+    case(Chain::Regtest, regtest);
+    case(Chain::Signet, regtest);
+  }
+
+  #[test]
+  fn globalboost_addresses() {
+    #[track_caller]
+    fn case(chain: Chain, script: &str, address: &str) {
+      let script = ScriptBuf::from_hex(script).unwrap();
+      assert_eq!(
+        chain.address_from_script(&script).unwrap().to_string(),
+        address
+      );
+      assert_eq!(
+        address
+          .parse::<Address<NetworkUnchecked>>()
+          .unwrap()
+          .require_network(chain.network())
+          .unwrap()
+          .script_pubkey(),
+        script,
+      );
+    }
+
+    let zeros = "00".repeat(20);
+    let p2pkh = format!("76a914{zeros}88ac");
+    let p2sh = format!("a914{zeros}87");
+    case(Chain::Mainnet, &p2pkh, "Xz2SpMxBftgTyNjftJeYLexaTqqdn8nnGv");
+    case(Chain::Mainnet, &p2sh, "xvyqs6S3h5QngFP3QKJJQRqMV7p7sd48cU");
+
+    let p2tr = format!(
+      "5120{}",
+      "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    );
+    let script = ScriptBuf::from_hex(&p2tr).unwrap();
+    for (chain, prefix) in [(Chain::Mainnet, "gb1p"), (Chain::Regtest, "gbrt1p")] {
+      let address = chain.address_from_script(&script).unwrap().to_string();
+      assert!(address.starts_with(prefix), "{address}");
+      case(chain, &p2tr, &address);
+    }
+  }
+
+  #[test]
+  fn bitcoin_addresses_are_rejected() {
+    for address in [
+      "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "bc1p2wsldez5mud2yam29q22wgfh9439spgduvct83k3pm50fcxa5dps59h4z5",
+      "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+      "3P14159f73E4gFr7JterCCQh9QjiTjiZrG",
+    ] {
+      assert!(
+        address.parse::<Address<NetworkUnchecked>>().is_err(),
+        "{address}"
+      );
+    }
+  }
+
+  #[test]
+  fn globalboost_subsidy() {
+    #[track_caller]
+    fn case(height: u32, subsidy: u64) {
+      assert_eq!(Chain::Mainnet.subsidy(Height(height)), subsidy, "{height}");
+    }
+
+    case(0, 347 * COIN_VALUE);
+    case(17_290, 347 * COIN_VALUE);
+    case(17_291, 50 * COIN_VALUE);
+    case(239_999, 50 * COIN_VALUE);
+    case(240_000, 25 * COIN_VALUE);
+    case(480_000, 1_250_000_000);
+    case(610_825, 1_250_000_000);
+    case(240_000 * 64, 0);
+  }
 
   #[test]
   fn from_str() {
