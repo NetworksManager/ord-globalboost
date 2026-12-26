@@ -13,6 +13,10 @@ This build only speaks GlobalBoost and rejects Bitcoin addresses. It is an
 independent adaptation, not a release by the ord developers. Please do not report
 problems with it to them.
 
+This repository on GitHub is where changes are made. Copies follow it on
+[GitLab](https://gitlab.com/globalboost-group/ord-globalboost) and
+[Bitbucket](https://bitbucket.org/globalboost/ord-globalboost).
+
 The rest of this page is the upstream README. Its download links, install script
 and port numbers are for Bitcoin.
 
