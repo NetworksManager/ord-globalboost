@@ -657,9 +657,20 @@ impl Wallet {
         Self::format_bitcoin_core_version(MIN_VERSION),
         Self::format_bitcoin_core_version(bitcoin_version),
       );
-    } else {
-      Ok(client)
     }
+
+    // A node built with `--disable-wallet` or run with `-disablewallet` answers
+    // every wallet call with a bare "Method not found".
+    if let Err(bitcoincore_rpc::Error::JsonRpc(bitcoincore_rpc::jsonrpc::Error::Rpc(err))) =
+      client.list_wallets()
+      && err.code == -32601
+    {
+      bail!(
+        "GlobalBoost Core has no wallet support: it was built with `--disable-wallet` or started with `-disablewallet`. `ord wallet` needs a node with the wallet enabled."
+      );
+    }
+
+    Ok(client)
   }
 
   fn format_bitcoin_core_version(version: usize) -> String {

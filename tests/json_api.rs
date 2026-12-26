@@ -59,7 +59,7 @@ fn get_sat_with_inscription_and_sat_index() {
 
   let mut sat_json: api::Sat = serde_json::from_str(&response.text().unwrap()).unwrap();
 
-  assert_regex_match!(sat_json.address.unwrap(), r"bc1p.*");
+  assert_regex_match!(sat_json.address.unwrap(), r"gb1p.*");
   sat_json.address = None;
 
   pretty_assert_eq!(
@@ -118,7 +118,7 @@ fn get_sat_with_inscription_on_common_sat_and_more_inscriptions() {
 
   let mut sat_json: api::Sat = serde_json::from_str(&response.text().unwrap()).unwrap();
 
-  assert_regex_match!(sat_json.address.unwrap(), r"bc1p.*");
+  assert_regex_match!(sat_json.address.unwrap(), r"gb1p.*");
   sat_json.address = None;
 
   pretty_assert_eq!(
@@ -160,7 +160,7 @@ fn get_inscription() {
 
   let mut inscription_json: api::Inscription =
     serde_json::from_str(&response.text().unwrap()).unwrap();
-  assert_regex_match!(inscription_json.address.unwrap(), r"bc1p.*");
+  assert_regex_match!(inscription_json.address.unwrap(), r"gb1p.*");
   inscription_json.address = None;
 
   pretty_assert_eq!(
@@ -217,7 +217,7 @@ fn get_inscription_with_metaprotocol_and_properties() {
 
   let mut inscription_json: api::Inscription =
     serde_json::from_str(&response.text().unwrap()).unwrap();
-  assert_regex_match!(inscription_json.address.unwrap(), r"bc1p.*");
+  assert_regex_match!(inscription_json.address.unwrap(), r"gb1p.*");
   inscription_json.address = None;
 
   pretty_assert_eq!(
@@ -465,7 +465,7 @@ fn get_output() {
     output_json,
     api::Output {
       address: Some(
-        "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq9e75rs"
+        "gb1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrvxtce"
           .parse()
           .unwrap()
       ),
@@ -484,7 +484,7 @@ fn get_output() {
         (15000000000, 20000000000,),
       ],),
       script_pubkey: ScriptBuf::from(
-        "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq9e75rs"
+        "gb1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrvxtce"
           .parse::<Address<NetworkUnchecked>>()
           .unwrap()
           .assume_checked()
@@ -829,7 +829,7 @@ fn outputs_address() {
 
   create_wallet(&core, &ord);
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   let (inscription_id, reveal) = inscribe(&core, &ord);
 
@@ -1024,7 +1024,7 @@ fn outputs_address_returns_400_for_missing_indices() {
     ],
   );
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   let inscriptions_response = ord.json_request(format!("/outputs/{address}?type=inscribed"));
   assert_eq!(inscriptions_response.status(), StatusCode::BAD_REQUEST);
@@ -1041,7 +1041,7 @@ fn outputs_address_returns_400_for_missing_rune_index() {
   let core = mockcore::builder().network(Network::Regtest).build();
   let ord = TestServer::spawn_with_args(&core, &["--index-addresses", "--regtest"]);
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   let inscriptions_response = ord.json_request(format!("/outputs/{address}?type=inscribed"));
   assert_eq!(inscriptions_response.status(), StatusCode::BAD_REQUEST);

@@ -3261,16 +3261,16 @@ mod tests {
       "/tx/4273262611454246626680278280877079635139930168289368354696278617",
     );
     server.assert_redirect(
-      "/bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297",
-      "/address/bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297",
+      "/gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda",
+      "/address/gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda",
     );
     server.assert_redirect(
-      "/bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
-      "/address/bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+      "/gb1qar0srrr7xfkvy5l643lydnw9re59gtzzguvykf",
+      "/address/gb1qar0srrr7xfkvy5l643lydnw9re59gtzzguvykf",
     );
     server.assert_redirect(
-      "/1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
-      "/address/1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
+      "/YAwdAoBjYnC7sDBvfNpSQR1qiWxb1wXoFY",
+      "/address/YAwdAoBjYnC7sDBvfNpSQR1qiWxb1wXoFY",
     );
 
     server.assert_response_regex("/hello", StatusCode::NOT_FOUND, "");
@@ -8674,7 +8674,7 @@ next
         },
         timestamp: 2,
         value: Some(50 * COIN_VALUE),
-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
+        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
       }
     );
 
@@ -8704,7 +8704,7 @@ next
         },
         timestamp: 2,
         value: Some(50 * COIN_VALUE),
-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
+        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
       }
     );
 
@@ -8727,7 +8727,7 @@ next
         },
         timestamp: 2,
         value: Some(50 * COIN_VALUE),
-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
+        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
       }
     );
   }
@@ -8836,7 +8836,7 @@ next
         },
         timestamp: 2,
         value: Some(50 * COIN_VALUE),
-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
+        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
       }
     );
 
@@ -9114,7 +9114,7 @@ next
         },
         timestamp: 2,
         value: Some(50 * COIN_VALUE),
-        address: Some("bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202".to_string())
+        address: Some("gbrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqegjxm9".to_string())
       }
     );
 

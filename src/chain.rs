@@ -86,7 +86,11 @@ impl Chain {
 
     let halvings = height.n() / self.subsidy_halving_interval();
 
-    if halvings >= 64 {
+    if height.n() == 0 {
+      // The genesis output pays more than `GetBlockSubsidy(0)`. The updater
+      // subtracts coinbase outputs from this, so it must not be smaller.
+      367 * COIN_VALUE
+    } else if halvings >= 64 {
       0
     } else if height.n() < EARLY_REWARD_END {
       347 * COIN_VALUE
@@ -246,12 +250,23 @@ mod tests {
 
   #[test]
   fn globalboost_subsidy() {
+    for chain in [
+      Chain::Mainnet,
+      Chain::Testnet,
+      Chain::Signet,
+      Chain::Regtest,
+    ] {
+      let genesis_output = chain.genesis_block().txdata[0].output[0].value;
+      assert_eq!(chain.subsidy(Height(0)), genesis_output.to_sat());
+    }
+
     #[track_caller]
     fn case(height: u32, subsidy: u64) {
       assert_eq!(Chain::Mainnet.subsidy(Height(height)), subsidy, "{height}");
     }
 
-    case(0, 347 * COIN_VALUE);
+    case(0, 367 * COIN_VALUE);
+    case(1, 347 * COIN_VALUE);
     case(17_290, 347 * COIN_VALUE);
     case(17_291, 50 * COIN_VALUE);
     case(239_999, 50 * COIN_VALUE);

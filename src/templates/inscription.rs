@@ -155,7 +155,7 @@ mod tests {
         <dl>
           .*
           <dt>address</dt>
-          <dd><a class=collapse href=/address/bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4>bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4</a></dd>
+          <dd><a class=collapse href=/address/gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu>gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu</a></dd>
           <dt>value</dt>
           <dd>1</dd>
           .*

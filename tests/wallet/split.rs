@@ -45,7 +45,7 @@ outputs:
       "splits.yaml",
       "
 outputs:
-- address: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
+- address: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu
   runes:
   foo:
 ",
@@ -73,7 +73,7 @@ fn cannot_split_un_etched_runes() {
       format!(
         "
 outputs:
-- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
+- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
   runes:
     {rune}: 500
 "
@@ -140,7 +140,7 @@ fn simple_split() {
     format!(
       "
 outputs:
-- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
+- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
   runes:
     {spaced_rune}: 50.1
 "
@@ -242,7 +242,7 @@ fn oversize_op_returns_are_allowed_with_flag() {
 
   for _ in 0..10 {
     splitfile.push_str(
-      "\n- address: bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw
+      "\n- address: gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup
   runes:
     AAAAAAAAAAAAA: 1000000000",
     );

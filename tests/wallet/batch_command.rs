@@ -667,10 +667,10 @@ fn batch_inscribe_fails_if_invalid_network_destination_address() {
 
   CommandBuilder::new("--regtest wallet batch --fee-rate 2.1 --batch batch.yaml")
     .write("inscription.txt", "Hello World")
-    .write("batch.yaml", "mode: separate-outputs\ninscriptions:\n- file: inscription.txt\n  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
+    .write("batch.yaml", "mode: separate-outputs\ninscriptions:\n- file: inscription.txt\n  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu")
     .core(&core)
     .ord(&ord)
-    .stderr_regex("error: validation error\n\nbecause:\n- address bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 is not valid on regtest\n")
+    .stderr_regex("error: validation error\n\nbecause:\n- address gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu is not valid on regtest\n")
     .expected_exit_code(1)
     .run_and_extract_stdout();
 }
@@ -688,7 +688,7 @@ fn batch_inscribe_fails_with_shared_output_or_same_sat_and_destination_set() {
   CommandBuilder::new("wallet batch --fee-rate 2.1 --batch batch.yaml")
     .write("inscription.txt", "Hello World")
     .write("tulip.png", "")
-    .write("batch.yaml", "mode: shared-output\ninscriptions:\n- file: inscription.txt\n  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4\n- file: tulip.png")
+    .write("batch.yaml", "mode: shared-output\ninscriptions:\n- file: inscription.txt\n  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu\n- file: tulip.png")
     .core(&core)
     .ord(&ord)
     .expected_exit_code(1)
@@ -698,7 +698,7 @@ fn batch_inscribe_fails_with_shared_output_or_same_sat_and_destination_set() {
   CommandBuilder::new("wallet batch --fee-rate 2.1 --batch batch.yaml")
     .write("inscription.txt", "Hello World")
     .write("tulip.png", "")
-    .write("batch.yaml", "mode: same-sat\nsat: 5000000000\ninscriptions:\n- file: inscription.txt\n  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4\n- file: tulip.png")
+    .write("batch.yaml", "mode: same-sat\nsat: 5000000000\ninscriptions:\n- file: inscription.txt\n  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu\n- file: tulip.png")
     .core(&core)
     .ord(&ord)
     .expected_exit_code(1)
@@ -726,10 +726,10 @@ fn batch_inscribe_works_with_some_destinations_set_and_others_not() {
 mode: separate-outputs
 inscriptions:
 - file: inscription.txt
-  destination: bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
+  destination: gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu
 - file: tulip.png
 - file: meow.wav
-  destination: bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k
+  destination: gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4
 ",
     )
     .core(&core)
@@ -744,7 +744,7 @@ inscriptions:
     format!("/inscription/{}", output.inscriptions[0].id),
     ".*
   <dt>address</dt>
-  <dd><a class=collapse href=/address/bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4>bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4</a></dd>.*",
+  <dd><a class=collapse href=/address/gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu>gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu</a></dd>.*",
   );
 
   ord.assert_response_regex(
@@ -761,7 +761,7 @@ inscriptions:
     format!("/inscription/{}", output.inscriptions[2].id),
     ".*
   <dt>address</dt>
-  <dd><a class=collapse href=/address/bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k>bc1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqxrdu9k</a></dd>.*",
+  <dd><a class=collapse href=/address/gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4>gb1pxwww0ct9ue7e8tdnlmug5m2tamfn7q06sahstg39ys4c9f3340qqz7rqd4</a></dd>.*",
   );
 }
 

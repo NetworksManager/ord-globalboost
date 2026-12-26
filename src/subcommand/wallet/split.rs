@@ -924,7 +924,7 @@ mod tests {
 
   #[test]
   fn outputs_without_value_use_correct_dust_amount() {
-    let address = "bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297"
+    let address = "gb1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusz4lkda"
       .parse::<Address<NetworkUnchecked>>()
       .unwrap()
       .assume_checked();

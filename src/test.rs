@@ -43,16 +43,16 @@ pub(crate) fn satpoint(n: u32, offset: u64) -> SatPoint {
 
 pub(crate) fn address(n: u32) -> Address {
   match n {
-    0 => "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
-    1 => "bc1qhl452zcq3ng5kzajzkx9jnzncml9tnsk3w96s6",
-    2 => "bc1qqqcjq9jydx79rywltc38g5qfrjq485a8xfmkf7",
-    3 => "bc1qcq2uv5nk6hec6kvag3wyevp6574qmsm9scjxc2",
-    4 => "bc1qukgekwq8e68ay0mewdrvg0d3cfuc094aj2rvx9",
-    5 => "bc1qtdjs8tgkaja5ddxs0j7rn52uqfdtqa53mum8xc",
-    6 => "bc1qd3ex6kwlc5ett55hgsnk94y8q2zhdyxyqyujkl",
-    7 => "bc1q8dcv8r903evljd87mcg0hq8lphclch7pd776wt",
-    8 => "bc1q9j6xvm3td447ygnhfra5tfkpkcupwe9937nhjq",
-    9 => "bc1qlyrhjzvxdzmvxe2mnr37p68vkl5fysyhfph8z0",
+    0 => "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu",
+    1 => "gb1qhl452zcq3ng5kzajzkx9jnzncml9tnskhma9tn",
+    2 => "gb1qqqcjq9jydx79rywltc38g5qfrjq485a8qurfjh",
+    3 => "gb1qcq2uv5nk6hec6kvag3wyevp6574qmsm9kd2err",
+    4 => "gb1qukgekwq8e68ay0mewdrvg0d3cfuc094a5lmnav",
+    5 => "gb1qtdjs8tgkaja5ddxs0j7rn52uqfdtqa53afrca3",
+    6 => "gb1qd3ex6kwlc5ett55hgsnk94y8q2zhdyxyx3yddk",
+    7 => "gb1q8dcv8r903evljd87mcg0hq8lphclch7pttx94z",
+    8 => "gb1q9j6xvm3td447ygnhfra5tfkpkcupwe99httgff",
+    9 => "gb1qlyrhjzvxdzmvxe2mnr37p68vkl5fysyh050cex",
     _ => panic!(),
   }
   .parse::<Address<NetworkUnchecked>>()

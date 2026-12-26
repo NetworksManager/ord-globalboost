@@ -967,7 +967,7 @@ mod tests {
 
     assert_eq!(
       settings.bitcoin_rpc_url(Some("foo".into())),
-      "127.0.0.1:8332/wallet/foo"
+      "127.0.0.1:8225/wallet/foo"
     );
   }
 

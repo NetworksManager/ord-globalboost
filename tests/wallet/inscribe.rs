@@ -108,7 +108,7 @@ fn inscribe_fails_if_bitcoin_core_is_too_old() {
   CommandBuilder::new("wallet inscribe --file hello.txt --fee-rate 1")
     .write("hello.txt", "HELLOWORLD")
     .expected_exit_code(1)
-    .expected_stderr("error: Bitcoin Core 28.0.0 or newer required, current version is 24.0.0\n")
+    .expected_stderr("error: Bitcoin Core 25.0.0 or newer required, current version is 24.0.0\n")
     .core(&core)
     .ord(&ord)
     .run_and_extract_stdout();
@@ -1294,7 +1294,7 @@ fn inscription_with_delegate_returns_effective_content_type() {
 
   let inscription_json: api::Inscription =
     serde_json::from_str(&json_response.text().unwrap()).unwrap();
-  assert_regex_match!(inscription_json.address.unwrap(), r"bc1p.*");
+  assert_regex_match!(inscription_json.address.unwrap(), r"gb1p.*");
 
   assert_eq!(inscription_json.content_type, Some("audio/wav".to_string()));
   assert_eq!(

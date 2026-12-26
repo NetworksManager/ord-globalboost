@@ -426,7 +426,7 @@ inscriptions:
                 .unwrap()
             ),
             destination: Some(
-              "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+              "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
                 .parse()
                 .unwrap()
             ),
@@ -463,7 +463,7 @@ inscriptions:
           batch::Entry {
             file: Some("tulip.png".into()),
             destination: Some(
-              "bc1pdqrcrxa8vx6gy75mfdfj84puhxffh4fq46h3gkp6jxdd0vjcsdyspfxcv6"
+              "gb1pdqrcrxa8vx6gy75mfdfj84puhxffh4fq46h3gkp6jxdd0vjcsdys95gyye"
                 .parse()
                 .unwrap()
             ),

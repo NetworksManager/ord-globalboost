@@ -214,7 +214,7 @@ pub(crate) mod tests {
   }
 
   pub(crate) fn ordinals_address() -> Address {
-    "bc1q97v7v0jfe3wm82sm40nxguyj09rjv34w9rytlk"
+    "gb1q97v7v0jfe3wm82sm40nxguyj09rjv34wrku5yl"
       .parse::<Address<NetworkUnchecked>>()
       .unwrap()
       .require_network(Network::Bitcoin)
@@ -255,7 +255,7 @@ pub(crate) mod tests {
   }
 
   pub(crate) fn coinkite_address() -> Address {
-    "bc1ql86vqdwylsgmgkkrae5nrafte8yp43a5x2tplf"
+    "gb1ql86vqdwylsgmgkkrae5nrafte8yp43a5qln7yq"
       .parse::<Address<NetworkUnchecked>>()
       .unwrap()
       .require_network(Network::Bitcoin)

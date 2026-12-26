@@ -43,7 +43,7 @@ fn address_page_shows_outputs_and_sat_balance() {
   create_wallet(&core, &ord);
   core.mine_blocks(1);
 
-  let address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+  let address = "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu";
 
   let send = CommandBuilder::new(format!("wallet send --fee-rate 13.3 {address} 2btc"))
     .core(&core)
@@ -74,7 +74,7 @@ fn address_page_shows_single_rune() {
 
   etch(&core, &ord, Rune(RUNE));
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   CommandBuilder::new(format!(
     "--chain regtest --index-runes wallet send --fee-rate 1 {address} 1000:{}",
@@ -104,7 +104,7 @@ fn address_page_shows_multiple_runes() {
   etch(&core, &ord, Rune(RUNE));
   etch(&core, &ord, Rune(RUNE + 1));
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   CommandBuilder::new(format!(
     "--chain regtest --index-runes wallet send --fee-rate 1 {address} 1000:{}",
@@ -148,7 +148,7 @@ fn address_page_shows_aggregated_runes_balance() {
 
   etch(&core, &ord, Rune(RUNE));
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   CommandBuilder::new(format!(
     "--chain regtest --index-runes wallet send --fee-rate 1 {address} 250:{}",
@@ -188,7 +188,7 @@ fn address_page_shows_aggregated_inscriptions() {
 
   let (inscription_id_1, _reveal) = inscribe(&core, &ord);
 
-  let address = "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw";
+  let address = "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup";
 
   CommandBuilder::new(format!(
     "--chain regtest --index-runes wallet send --fee-rate 1 {address} {inscription_id_1}",
@@ -412,7 +412,7 @@ fn inscription_page_after_send() {
   );
 
   let txid = CommandBuilder::new(format!(
-    "wallet send --fee-rate 1 bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv {inscription}"
+    "wallet send --fee-rate 1 gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69 {inscription}"
   ))
   .core(&core)
   .ord(&ord)
@@ -425,7 +425,7 @@ fn inscription_page_after_send() {
   ord.assert_response_regex(
     format!("/inscription/{inscription}"),
     format!(
-      r".*<h1>Inscription 0</h1>.*<dt>address</dt>\s*<dd><a class=collapse href=/address/bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv>bc1qcqgs2pps4u4yedfyl5pysdjjncs8et5utseepv</a></dd>.*<dt>location</dt>\s*<dd><a class=collapse href=/satpoint/{txid}:0:0>{txid}:0:0</a></dd>.*",
+      r".*<h1>Inscription 0</h1>.*<dt>address</dt>\s*<dd><a class=collapse href=/address/gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69>gb1qcqgs2pps4u4yedfyl5pysdjjncs8et5ud9px69</a></dd>.*<dt>location</dt>\s*<dd><a class=collapse href=/satpoint/{txid}:0:0>{txid}:0:0</a></dd>.*",
     ),
   )
 }
@@ -542,7 +542,7 @@ fn recursive_inscription_endpoint() {
   let mut inscription_recursive_json: api::InscriptionRecursive =
     serde_json::from_str(&response.text().unwrap()).unwrap();
 
-  assert_regex_match!(inscription_recursive_json.address.unwrap(), r"bc1p.*");
+  assert_regex_match!(inscription_recursive_json.address.unwrap(), r"gb1p.*");
   inscription_recursive_json.address = None;
 
   pretty_assert_eq!(

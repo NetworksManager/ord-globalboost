@@ -10,7 +10,7 @@ pub struct Output {
 
 pub(crate) fn run(wallet: Wallet) -> SubcommandResult {
   let explorer = match wallet.chain() {
-    Chain::Mainnet => "https://ordinals.com/inscription/",
+    Chain::Mainnet => "https://ordpool.globalboost.ai/inscription/",
     Chain::Regtest => "http://localhost/inscription/",
     Chain::Signet => "https://signet.ordinals.com/inscription/",
     Chain::Testnet => "https://testnet.ordinals.com/inscription/",

@@ -124,9 +124,9 @@ mod tests {
       ]),
     );
     case(
-      "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu",
       Object::Address(
-        "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+        "gb1qw508d6qejxtdg4y5r3zarvary0c5xw7k2j3wsu"
           .parse()
           .unwrap(),
       ),
@@ -156,9 +156,9 @@ mod tests {
       ),
     );
     case(
-      "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw",
+      "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup",
       Object::Address(
-        "bcrt1qs758ursh4q9z627kt3pp5yysm78ddny6txaqgw"
+        "gbrt1qs758ursh4q9z627kt3pp5yysm78ddny6lcnvup"
           .parse()
           .unwrap(),
       ),
