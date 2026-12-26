@@ -4,6 +4,8 @@ This is the official `ordinals/ord` 0.29.2 adapted to GlobalBoost. It reads `gb1
 
 It is installed as `ord-globalboost` so that it never gets mixed up with a Bitcoin `ord` on the same machine. This build only speaks GlobalBoost and rejects Bitcoin addresses.
 
+The commands below use the cookie path of the Docker node in [ordpool-globalboost](https://github.com/NetworksManager/ordpool-globalboost). If you run GlobalBoost Core directly on Linux, use `~/.globalboost/.cookie` instead, written out as a full path.
+
 ## 1. Check the node first
 
 `ord` needs three things from the node: a wallet, `txindex=1`, and no pruning.
@@ -25,7 +27,9 @@ If it answers but there is no `ord` in the list, the funded wallet is in a diffe
 ## 2. Install
 
 ```bash
+curl -LO https://github.com/NetworksManager/ord-globalboost/releases/download/v0.29.2-globalboost.1/ord-globalboost-0.29.2-linux-x86_64.tar.gz
 tar xzf ord-globalboost-0.29.2-linux-x86_64.tar.gz
+sha256sum -c SHA256SUMS
 sudo install -m 755 ord-globalboost /usr/local/bin/ord-globalboost
 ord-globalboost --version      # ord 0.29.2+globalboost.1
 ```
@@ -78,6 +82,14 @@ ordg() {
 }
 ```
 
+No `ord` wallet yet? Create one. It prints 12 recovery words, once. Write them down and keep them offline:
+
+```bash
+ordg create
+```
+
+Everyday commands:
+
 ```bash
 # Balance, in boosts (100,000,000 = 1 BSTY). "cardinal" is spendable, "ordinal" holds inscriptions
 ordg balance
@@ -113,7 +125,17 @@ ordg restore --from mnemonic
 
 ## 5. If the node has no wallet or no txindex
 
-Run this in the `ordpool-globalboost` folder. It rebuilds the bundled node with wallet support. The synced chain in the volume is kept.
+**Only `txindex` is missing** (`getindexinfo` answers `"result":{}`): add it to the node's own config file and restart the node.
+
+```bash
+CONF=/var/lib/docker/volumes/ordpool-globalboost_bstydata/_data/globalboost.conf
+sudo grep -qs '^txindex=1' $CONF || printf '\ntxindex=1\n' | sudo tee -a $CONF > /dev/null
+cd ~/ordpool-globalboost && docker compose --profile node restart -t 300 globalboostd
+```
+
+Wait until `getindexinfo` shows `"synced":true`, then start or restart `ord-globalboost`.
+
+**The node has no wallet** (`Method not found`): run this in the `ordpool-globalboost` folder. It rebuilds the bundled node with wallet support. The synced chain in the volume is kept.
 
 ```bash
 cp deploy/globalboostd/Dockerfile deploy/globalboostd/Dockerfile.bak
