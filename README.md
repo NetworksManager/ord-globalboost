@@ -1,20 +1,22 @@
-<h1 align=center><code>ord</code></h1>
+<h1 align=center><code>ord</code> for GlobalBoost</h1>
 
-<div align=center>
-  <a href=https://crates.io/crates/ord>
-    <img src=https://img.shields.io/crates/v/ord.svg alt="crates.io version">
-  </a>
-  <a href=https://github.com/ordinals/ord/actions/workflows/ci.yaml>
-    <img src=https://github.com/ordinals/ord/actions/workflows/ci.yaml/badge.svg alt="build status">
-  </a>
-  <a href=https://github.com/ordinals/ord/releases>
-    <img src=https://img.shields.io/github/downloads/ordinals/ord/total.svg alt=downloads>
-  </a>
-  <a href=https://discord.gg/ordinals>
-    <img src=https://img.shields.io/discord/987504378242007100?logo=discord alt="chat on discord">
-  </a>
-</div>
-<br>
+Create and hold Ordinal inscriptions on GlobalBoost (BSTY). This is the official
+[ordinals/ord](https://github.com/ordinals/ord) 0.29.2 adapted to GlobalBoost:
+`gb1...` addresses, GlobalBoost Core 25, and GlobalBoost's own genesis block and
+block rewards. Inscriptions use the standard ord format, so
+[Ordpool GlobalBoost](https://ordpool.globalboost.ai) indexes them.
+
+**Start here: [GLOBALBOOST.md](GLOBALBOOST.md)** covers the node check, install,
+wallet commands, known limits and every change made to upstream.
+
+This build only speaks GlobalBoost and rejects Bitcoin addresses. It is an
+independent adaptation, not a release by the ord developers. Please do not report
+problems with it to them.
+
+The rest of this page is the upstream README. Its download links, install script
+and port numbers are for Bitcoin.
+
+---
 
 `ord` is an index, block explorer, and command-line wallet. It is experimental
 software with no warranty. See [LICENSE](LICENSE) for more details.

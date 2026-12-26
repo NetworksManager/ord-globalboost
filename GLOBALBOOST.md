@@ -174,9 +174,12 @@ The addresses live in the `rust-bitcoin` library, not in ord, which is why a cop
 
 ## 8. Build from source
 
+From a clone of this repository, or from the unpacked source archive:
+
 ```bash
-tar xzf ord-globalboost-0.29.2-source.tar.gz && cd ord-globalboost-0.29.2
 cargo build --release      # needs Rust 1.95 or newer; result: target/release/ord
 ```
+
+`cargo test` reports many failures here, and that is expected: upstream's mock chain pays Bitcoin's 50 coin block reward, while this build uses GlobalBoost's. With only the genesis block and rewards switched back to Bitcoin's, 778 unit tests and all 346 integration tests pass. The only two failures are the GlobalBoost genesis and reward tests, which pass on the real code (`cargo test --lib chain::tests`). Ten Satscard tests are skipped, because Satscards are Bitcoin cards.
 
 `globalboost.patch` in the source folder holds every change, without the unmodified library import.
